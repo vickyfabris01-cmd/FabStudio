@@ -210,11 +210,20 @@ const nav = {
 async function renderView() {
   const token = ++viewToken;
   const builders = { poems: poemsView, studio: () => publishListView(nav), live: () => liveListView(nav), settings: settingsView, home: () => homeView(goTab), performance: () => performanceView(nav) };
-  const view = state.tab === 'live' && state.liveId ? await liveConsoleView(state.liveId, nav)
-    : state.poemId ? await editorView(state.poemId)
-    : state.bake ? await bakerView({ poemId: state.bake.poemId, nav })
-    : state.itemId ? await itemView(state.itemId, nav, state.prefill)
-    : await (builders[state.tab] || poemsView)();
+  let view;
+  try {
+    view = state.tab === 'live' && state.liveId ? await liveConsoleView(state.liveId, nav)
+      : state.poemId ? await editorView(state.poemId)
+      : state.bake ? await bakerView({ poemId: state.bake.poemId, nav })
+      : state.itemId ? await itemView(state.itemId, nav, state.prefill)
+      : await (builders[state.tab] || poemsView)();
+  } catch (e) {
+    // A screen that fails to build used to leave the old screen showing, with no sign of why. Now it says what went wrong.
+    console.error('[screen]', e);
+    view = h('section', { class: 'view' }, h('h2', {}, 'This screen could not open'),
+      h('p', { class: 'error' }, String(e?.message || e)),
+      h('p', { class: 'muted small' }, 'Your poems and recordings are safe. Tap another tab and come back, or send this message.'));
+  }
   if (token !== viewToken) { view._dispose?.(); return; }
   try { disposeView?.(); } catch { /* ignore */ }
   disposeView = view._dispose || null;
