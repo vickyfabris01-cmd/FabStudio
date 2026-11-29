@@ -5,6 +5,7 @@
 import { db, now } from './db.js';
 import { syncAndWait, getSyncState } from './sync.js';
 import { publishItem, uploadEvents } from './api.js';
+import { itemTagIds, pushTags } from './tags.js';
 import { h, toast } from './ui.js';
 
 const ACTIVE = ['queued', 'running', 'waiting'];
@@ -104,9 +105,9 @@ async function attempt(job) {
   let row = await db.items.get(id);
   if (!row) throw gone();
   if (row.title) job.title = row.title;
-  // Every new publish is at most 10 minutes (items published earlier keep working).
-  if (row.status !== 'published' && row.kind !== 'live' && row.duration > 600.5) {
-    throw permanent(new Error('Items can be at most 10 minutes. Cut it into parts (a long live is published from its recap in parts).'));
+  // Every new publish is at most 12 minutes (items published earlier keep working).
+  if (row.status !== 'published' && row.kind !== 'live' && row.duration > 720.5) {
+    throw permanent(new Error('Items can be at most 12 minutes. Cut it into parts (a long live is published from its recap in parts).'));
   }
 
   // How many bytes still have to go up, so the upload can be shown as a percentage.
@@ -136,6 +137,14 @@ async function attempt(job) {
   if (!row) throw gone();
   if (getSyncState().state === 'auth') throw signedOut();
   if (row.mediaPending || row.thumbPending || row.altPending || row.bgPending || row.dirty) throw new Error(getSyncState().error || 'The upload did not finish.');
+
+  // Every publish and every Update needs at least one tag, and the tags must be on the server before the item goes public.
+  if (row.kind !== 'live') {
+    const tags = await itemTagIds(id);
+    if (tags === null) throw new Error('Could not read the tags. Check your connection.');
+    if (!tags.length) throw permanent(new Error('Add at least one tag first. Tags are on the item page.'));
+    if (!(await pushTags(id))) throw new Error('The tags could not be saved yet.');
+  }
 
   change(job, { label: 'Publishing', pct: Math.max(job.pct, 85) });
   const out = await publishItem(id, row.mediaKey, row.thumbKey, { altKey: row.altKey || undefined, bgKey: row.bgKey || undefined });

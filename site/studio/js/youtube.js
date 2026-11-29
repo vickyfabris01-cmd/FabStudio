@@ -157,15 +157,14 @@ export function pickYouTubeVideo({ exclude = [], onPick } = {}) {
   const done = h('button', { class: 'btn', type: 'button' }, 'Cancel');
   const { close, box } = openModal(
     h('h3', {}, 'Pick a YouTube video'),
-    h('p', { class: 'muted small' }, 'Choose the video that goes with this item. Listeners will be able to Watch it next to Listen. Videos that are already on the site are not listed.'),
+    h('p', { class: 'muted small' }, 'Choose the video that goes with this item. Listeners get a Watch on YouTube button that opens it on YouTube; it does not play in the app.'),
     body, h('div', { class: 'row', style: 'justify-content:flex-end' }, done));
   box.classList.add('wide');
   done.onclick = () => close();
 
   const rowFor = (v) => {
     const why = v.privacy === 'private' ? 'Private on YouTube. Make it Unlisted or Public first.'
-      : !v.embeddable ? 'Embedding is off. Turn on "Allow embedding" in YouTube Studio.'
-        : v.live && v.live !== 'none' ? 'This live has not finished yet.' : '';
+      : v.live && v.live !== 'none' ? 'This live has not finished yet.' : '';
     const btn = h('button', { class: 'btn small' + (why ? '' : ' primary'), type: 'button', disabled: !!why }, 'Use this video');
     btn.onclick = () => { close(); onPick?.({ id: v.id, title: v.title || '', seconds: v.seconds || 0 }); };
     return h('li', { class: 'item yt-row' },
