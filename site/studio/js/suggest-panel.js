@@ -1,0 +1,71 @@
+// Settings > Suggestions: the four numbers that tune the engine, a button to rebuild the groups, and what the engine can
+// tell you: groups (size and favourite tags only, never who), how often each place's suggestions are tapped, and how far
+// people get in each item. Everything here is an aggregate; no viewer is ever shown.
+import { sb } from '../../shared/supabase.js';
+import { h, toast } from './ui.js';
+
+const FIELDS = [
+  ['window', 'Plays that shape a viewer\u2019s taste', 3, 30, 1, 'The latest plays counted for each viewer. Fewer reacts faster.'],
+  ['fade', 'How much an older play counts', 0.5, 0.95, 0.05, 'Each older play counts this share of the one after it. Lower forgets faster.'],
+  ['groups', 'Number of taste groups', 1, 8, 1, 'About 3 to 5 suits 50 to 150 viewers.'],
+  ['refresh_minutes', 'Rebuild the groups every (minutes)', 15, 1440, 15, 'Which groups a viewer is near is always worked out fresh; this is how often the groups themselves are rebuilt.'],
+];
+const SURFACES = { feed: 'Home feed', related: 'More from Fabris', end: 'End card', search: 'Search' };
+
+export function suggestPanel() {
+  const box = h('div', { class: 'panel' }, h('h3', {}, 'Suggestions'), h('p', { class: 'muted small' }, 'Loading\u2026'));
+  async function paint() {
+    try {
+      const [set, ov] = await Promise.all([
+        sb.from('suggest_settings').select('key,value'),
+        sb.rpc('suggest_overview'),
+      ]);
+      if (set.error || ov.error) throw (set.error || ov.error);
+      const val = Object.fromEntries((set.data || []).map((r) => [r.key, r.value]));
+      const inputs = FIELDS.map(([key, label, min, max, step, help]) => {
+        const input = h('input', { type: 'number', min, max, step, value: val[key] ?? '', inputmode: 'decimal', 'aria-label': label });
+        return { key, input, row: h('div', { class: 'stack' }, h('label', { class: 'small' }, label), input, h('p', { class: 'muted small' }, help)) };
+      });
+      const save = h('button', { class: 'btn small primary', type: 'button' }, 'Save');
+      save.onclick = async () => {
+        save.disabled = true;
+        try {
+          const rows = inputs.map(({ key, input }) => ({ key, value: Number(input.value) })).filter((r) => Number.isFinite(r.value));
+          const { error } = await sb.from('suggest_settings').upsert(rows, { onConflict: 'key' });
+          if (error) throw error;
+          toast('Saved.');
+        } catch (e) { toast(e.message || String(e)); }
+        save.disabled = false;
+      };
+      const rebuild = h('button', { class: 'btn small', type: 'button' }, 'Rebuild groups now');
+      rebuild.onclick = async () => {
+        rebuild.disabled = true;
+        try { const { error } = await sb.rpc('rebuild_groups_now'); if (error) throw error; toast('Groups rebuilt.'); await paint(); }
+        catch (e) { toast(e.message || String(e)); rebuild.disabled = false; }
+      };
+
+      const o = ov.data || {};
+      const groups = (o.groups || []).length
+        ? h('ul', { class: 'list' }, o.groups.map((g) => h('li', {}, `Group ${g.id}: ${g.size} viewer${g.size === 1 ? '' : 's'}${g.tags?.length ? ' \u00b7 ' + g.tags.join(', ') : ''}`)))
+        : h('p', { class: 'muted small' }, 'No groups yet. They appear once viewers have played a few items.');
+      const surfaces = (o.surfaces || []).length
+        ? h('ul', { class: 'list' }, o.surfaces.map((s) => h('li', {}, `${SURFACES[s.surface] || s.surface}: shown ${s.shown}, tapped ${s.tapped}${s.shown ? ` (${Math.round((s.tapped / s.shown) * 100)}%)` : ''}`)))
+        : h('p', { class: 'muted small' }, 'Nothing shown yet.');
+      const items = (o.items || []).length
+        ? h('ul', { class: 'list' }, o.items.map((i) => h('li', {}, `${i.title || 'Untitled'}: ${i.plays} play${i.plays === 1 ? '' : 's'}, ${i.viewers} viewer${i.viewers === 1 ? '' : 's'}${i.avg_completion != null ? `, ${Math.round(i.avg_completion * 100)}% of it heard on average` : ''}`)))
+        : h('p', { class: 'muted small' }, 'No plays yet.');
+
+      box.replaceChildren(h('h3', {}, 'Suggestions'),
+        h('p', { class: 'muted small' }, 'Tune how the engine reads viewers. These are aggregates: you never see who a group or a number belongs to.'),
+        ...inputs.map((x) => x.row), h('div', { class: 'row' }, save, rebuild),
+        h('h4', {}, 'Taste groups'), o.built_at ? h('p', { class: 'muted small' }, `Last built ${new Date(o.built_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`) : null, groups,
+        h('h4', {}, 'Where suggestions are tapped'), surfaces,
+        h('h4', {}, 'How items are played'), items);
+    } catch (e) {
+      const missing = /suggest_overview|suggest_settings|schema cache|does not exist/i.test(String(e?.message || e));
+      box.replaceChildren(h('h3', {}, 'Suggestions'), h('p', { class: 'muted small' }, missing ? 'Not set up yet. Run migration 015 in Supabase, then come back.' : 'Could not load: ' + (e?.message || e)));
+    }
+  }
+  if (navigator.onLine) paint(); else box.replaceChildren(h('h3', {}, 'Suggestions'), h('p', { class: 'muted small' }, 'Needs internet.'));
+  return box;
+}

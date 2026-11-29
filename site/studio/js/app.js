@@ -16,6 +16,8 @@ import { CONFIG } from '../../shared/config.js';
 import { performanceView } from './performance.js';
 import { engine } from './live-engine.js';
 import { folderSupported, listFolders, addFolder, removeFolder, folderAllowed } from './console/myaudio.js';
+import { tagsSettingsPanel } from './tags-panel.js';
+import { suggestPanel } from './suggest-panel.js';
 
 const app = document.getElementById('app');
 // On a laptop (900px and wider) the app opens on the Home page and has no sidebar: Home, the "‹ Home" button and
@@ -209,11 +211,20 @@ const nav = {
 async function renderView() {
   const token = ++viewToken;
   const builders = { poems: poemsView, studio: () => publishListView(nav), live: () => liveListView(nav), settings: settingsView, home: () => homeView(goTab), performance: () => performanceView(nav) };
-  const view = state.tab === 'live' && state.liveId ? await liveConsoleView(state.liveId, nav)
-    : state.poemId ? await editorView(state.poemId)
-    : state.bake ? await bakerView({ poemId: state.bake.poemId, nav })
-    : state.itemId ? await itemView(state.itemId, nav, state.prefill)
-    : await (builders[state.tab] || poemsView)();
+  let view;
+  try {
+    view = state.tab === 'live' && state.liveId ? await liveConsoleView(state.liveId, nav)
+      : state.poemId ? await editorView(state.poemId)
+      : state.bake ? await bakerView({ poemId: state.bake.poemId, nav })
+      : state.itemId ? await itemView(state.itemId, nav, state.prefill)
+      : await (builders[state.tab] || poemsView)();
+  } catch (e) {
+    // A screen that fails to build used to leave the old screen showing, with no sign of why. Now it says what went wrong.
+    console.error('[screen]', e);
+    view = h('section', { class: 'view' }, h('h2', {}, 'This screen could not open'),
+      h('p', { class: 'error' }, String(e?.message || e)),
+      h('p', { class: 'muted small' }, 'Your poems and recordings are safe. Tap another tab and come back, or send this message.'));
+  }
   if (token !== viewToken) { view._dispose?.(); return; }
   try { disposeView?.(); } catch { /* ignore */ }
   disposeView = view._dispose || null;
@@ -676,12 +687,16 @@ async function heroPictures() {
   return panel;
 }
 
+// Settings must open at once, also on a phone with a slow or stalled connection: nothing here is allowed to wait for
+// long. A lookup that takes more than a moment gives its fallback, and the network panels fill in when they arrive.
+const soon = (promise, ms, fallback) => Promise.race([Promise.resolve(promise).catch(() => fallback), new Promise((r) => setTimeout(() => r(fallback), ms))]);
+
 async function settingsView() {
-  const owner = await auth.ownerInfo();
+  const owner = await soon(auth.ownerInfo(), 1500, null);
   const p = prefs();
   const s = getSyncState();
-  const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
-  const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : false;
+  const est = navigator.storage?.estimate ? await soon(navigator.storage.estimate(), 1500, null) : null;
+  const persisted = navigator.storage?.persisted ? await soon(navigator.storage.persisted(), 1500, false) : false;
   const raw = h('input', { type: 'checkbox', checked: p.raw, onchange: () => setPrefs({ raw: raw.checked }) });
   const allowDl = h('input', { type: 'checkbox', checked: p.allowDownload !== false, onchange: () => { setPrefs({ allowDownload: allowDl.checked }); toast('Saved.'); } });
 
@@ -695,15 +710,18 @@ async function settingsView() {
 
   // The laptop folders for live audio files (the same list as the Music dropdown in the live console).
   // Files are read in place; only the browser's handle to each folder is kept.
-  const folders = await listFolders();
+  const folders = await soon(listFolders(), 1500, []);
   const allowed = new Map();
-  for (const f of folders) allowed.set(f.id, await folderAllowed(f.handle));
+  for (const f of folders) allowed.set(f.id, await soon(folderAllowed(f.handle), 1500, false));
   const folderRows = folders.map((f) => h('div', { class: 'row folder-row' },
     h('span', { class: 'grow' }, f.name, allowed.get(f.id) ? '' : h('span', { class: 'muted small' }, ' (needs Allow)')),
     allowed.get(f.id) ? null : h('button', { class: 'btn small', type: 'button', onclick: async () => { await folderAllowed(f.handle, true); renderView(); } }, 'Allow'),
     h('button', { class: 'btn small danger', type: 'button', onclick: async () => { if (window.confirm(`Remove "${f.name}" from this list? The files are not touched.`)) { await removeFolder(f.id); renderView(); } } }, 'Remove')));
   // The home page hero: up to 7 pictures, one shown per day. Once all 7 are used they can only be replaced.
-  const heroPanel = await heroPictures();
+  // (It needs the network, so it fills in when it arrives instead of holding the page back.)
+  const heroPanel = h('div', { class: 'panel' }, h('h3', {}, 'Home page pictures'), h('p', { class: 'muted small' }, 'Loading…'));
+  heroPictures().then((panel) => heroPanel.replaceWith(panel))
+    .catch((e) => heroPanel.replaceChildren(h('h3', {}, 'Home page pictures'), h('p', { class: 'error small' }, 'Could not load: ' + (e?.message || e))));
 
   const folderPanel = h('div', { class: 'panel' }, h('h3', {}, 'Audio folders'),
     !folderSupported() ? h('p', { class: 'muted small' }, 'Choosing a folder needs Chrome or Edge on a laptop.')
@@ -730,6 +748,8 @@ async function settingsView() {
       h('progress', { max: 100, value: 0 }),
       h('p', { class: 'muted small' }, 'Cloud usage will show here once it is configured.')),
     heroPanel,
+    tagsSettingsPanel(),
+    suggestPanel(),
     h('div', { class: 'panel' }, h('h3', {}, 'Publishing defaults'),
       h('label', { class: 'row check' }, allowDl, h('span', {}, 'Allow download on new items')),
       h('p', { class: 'muted small' }, 'This is only the starting choice for new items on this device. Each item has its own Allow download switch, in the New item form and on its page.')),

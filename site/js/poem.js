@@ -6,7 +6,9 @@ import * as data from './data.js';
 import { maybeInvite } from './invite.js';
 import { downloadName, extOf } from '../shared/dl-name.js';
 import { drawScene, SCENE_W, SCENE_H } from '../shared/scene.js';
-import { youtubePlayer } from './youtube-embed.js';
+import { isYouTubeId } from '../shared/youtube-id.js';
+import { createTracker, resumePoint } from './tracker.js';
+import { consumeTap, rememberTap, watchImpressions } from './suggest.js';
 
 const svg = (inner, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="${cls}">${inner}</svg>`;
 const ICON = {
@@ -208,15 +210,22 @@ async function main() {
   const audioUrl = data.mediaUrl(audioKey);
   const videoUrl = data.mediaUrl(videoKey);
   const sceneOn = item.kind === 'audio' && item.scene;
-  const lyricLines = sceneOn && Array.isArray(item.lyrics) && item.lyrics.length ? item.lyrics : null;
+  const lyricLines = null;   // lyrics are only inside the video version now; the animated screen draws none
 
-  // A post that only comes from YouTube plays in YouTube's player. An item with its own audio can also have a YouTube
-  // video: that is its Watch side, and Listen plays the audio file.
-  const ytOnlyPost = !!item.youtube_id && !item.public_media_key;
-  const ytWatch = !!item.youtube_id && !!audioUrl && !videoUrl ? item.youtube_id : '';
-  const player = ytOnlyPost ? youtubePlayer(item, { thumbUrl: thumb, isMember, requireAuth }) : buildPlayer();
+  // Every item has its own audio or video file, so every play can be followed. A YouTube link is only a button that opens
+  // YouTube (below). A leftover post that has no file of its own shows a card with that button instead of a player.
+  const ytId = isYouTubeId(item.youtube_id) ? item.youtube_id : '';
+  const ytLinkOnly = !!ytId && !item.public_media_key;
+  // Arrived by tapping a card inside the site? Then the page may start playing by itself (below). The tap is counted here.
+  const arrival = consumeTap(id);
+  let relatedFirst = null;   // the top "More from Fabris" pick, shown on the end card
+  const tracker = createTracker({ item: { id, duration: item.duration }, isMember, getSession });
+  const player = ytLinkOnly ? linkOnlyCard() : buildPlayer();
+  function linkOnlyCard() {
+    return { el: h('div', { class: 'player-wrap' }, thumb ? h('img', { class: 'cover', src: thumb, alt: '' }) : null), media: () => null, play: () => Promise.resolve() };
+  }
   function buildPlayer() {
-    const both = !!(audioUrl && (videoUrl || ytWatch));
+    const both = !!(audioUrl && videoUrl);
     const KEY = 'fp.mode';
     let saved = null;
     try { saved = localStorage.getItem(KEY); } catch { /* private mode */ }
@@ -225,6 +234,29 @@ async function main() {
     let cur = null;
 
     const wire = (m) => {
+      tracker.attach(m, cur?.mode);
+      // At the end, a replay button sits over the player. It goes away as soon as playback starts again.
+      let again = null;
+      let nextCard = null;
+      const clearAgain = () => { again?.remove(); again = null; nextCard?.remove(); nextCard = null; };
+      m.addEventListener('ended', () => {
+        clearAgain();
+        again = h('button', { class: 'replay', type: 'button', 'aria-label': 'Replay' }, 'Replay');
+        again.innerHTML = ICON.play + '<span>Replay</span>';
+        again.onclick = () => { clearAgain(); try { m.currentTime = 0; } catch { /* starts from the top anyway */ } m.play().catch(() => {}); };
+        slot.append(again);
+        // The next most relevant item, on the same screen: replay, or play this one.
+        if (relatedFirst) {
+          const nt = data.mediaUrl(relatedFirst.public_thumb_key);
+          nextCard = h('a', { class: 'endcard', href: `/poem/?id=${relatedFirst.id}`, onclick: () => rememberTap('end', relatedFirst.id) },
+            nt ? h('img', { src: nt, alt: '' }) : h('div', { class: 'ph' }),
+            h('span', { class: 'txt' }, h('span', { class: 'lbl' }, 'Up next'), h('span', { class: 'nm' }, relatedFirst.title || 'Untitled')));
+          slot.append(nextCard);
+          data.logImpressions('end', [relatedFirst.id], [1]);
+        }
+      });
+      m.addEventListener('play', clearAgain);
+      m.addEventListener('seeking', clearAgain);
       // Playing needs an account. Someone who is not signed in is stopped here and asked to sign in; once they
       // have, playback carries on (if the browser blocks that, one tap on play does).
       m.addEventListener('play', () => {
@@ -246,13 +278,6 @@ async function main() {
     };
     const mount = (m, at = 0, resume = false) => {
       let media;
-      if (m === 'watch' && ytWatch) {
-        // the linked YouTube video: it starts where the listener was (YouTube cannot give its position back)
-        const yp = youtubePlayer(item, { thumbUrl: thumb, isMember, requireAuth, start: at, now: resume, note: false });
-        slot.replaceChildren(yp.el);
-        cur = { media: null, mode: 'watch' };
-        return;
-      }
       if (m === 'watch') {
         media = h('video', { class: 'player', controls: true, playsinline: true, preload: 'metadata', poster: thumb, src: videoUrl });
         slot.replaceChildren(media);
@@ -283,9 +308,39 @@ async function main() {
       const btns = [['listen', mk('listen', 'Listen')], ['watch', mk('watch', 'Watch')]];
       el.append(h('div', { class: 'modes', role: 'group', 'aria-label': 'Listen or watch' }, btns.map((x) => x[1])));
     }
-    return { el, media: () => cur.media, play: () => (cur.media ? cur.media.play() : Promise.resolve()) };
+    return { el, media: () => cur.media, play: () => (cur.media ? cur.media.play() : Promise.resolve()), current: () => cur };
   }
   const media = player.el;
+
+  // Resume: a signed-in viewer who left part-way carries on from there. A finished item starts from the top. Nothing starts by
+  // itself, except when the viewer tapped a card inside the site to get here (not a shared link, reload or back button).
+  let resumed = false;
+  let autoPending = !!arrival.auto && !ytLinkOnly;
+  async function loadResume() {
+    const s = getSession();
+    if (resumed || ytLinkOnly || !s || s.user.is_anonymous || !player.current) return;
+    resumed = true;
+    const row = await data.getProgress(id);
+    const c = player.current();
+    const m = c && c.media;
+    if (!m || !m.paused || (m.currentTime || 0) > 1) return;
+    const begin = () => {
+      if (!autoPending) return;
+      autoPending = false;
+      if (c.mode === 'watch' && navigator.connection && navigator.connection.saveData) return;   // no video by itself on data saver
+      tracker.markAuto();
+      m.play().catch(() => { /* the browser wants a tap: the play button is ready */ });
+    };
+    const at = resumePoint(row, Number.isFinite(m.duration) && m.duration > 0 ? m.duration : item.duration);
+    if (!at) { begin(); return; }
+    const go = () => { try { m.currentTime = at; toast(`Carrying on from ${fmtDur(at)}.`); } catch { /* the start stays */ } begin(); };
+    if (m.readyState >= 1) go(); else m.addEventListener('loadedmetadata', go, { once: true });
+  }
+  loadResume();
+  onAuth(loadResume);
+
+  // The optional YouTube link: a button that opens YouTube. It does not play inside the app.
+  const ytBtn = ytId ? h('a', { class: 'yt-link', href: `https://youtu.be/${ytId}`, target: '_blank', rel: 'noopener', onclick: () => data.recordOutbound(id) }, 'Watch on YouTube') : null;
   /* Like and the comment button */
   let mine = new Set();
   const nLike = h('span', { class: 'n' }, '0');
@@ -392,20 +447,30 @@ async function main() {
   const moreGrid = h('div', { class: 'mini-grid' });
   const moreBox = h('section', { class: 'more' }, h('h2', {}, 'More from Fabris'), moreGrid);
   moreBox.hidden = true;
-  const miniCard = (it) => {
+  const miniCard = (it, i = 0) => {
     const t = data.mediaUrl(it.public_thumb_key);
     const badge = h('span', { class: 'badge' });
     badge.innerHTML = ICON.play;
-    return h('a', { class: 'mini', href: `/poem/?id=${it.id}` },
+    return h('a', { class: 'mini', href: `/poem/?id=${it.id}`, 'data-item': it.id, 'data-rank': String(i + 1), onclick: () => rememberTap('related', it.id) },
       h('div', { class: 'th' }, t ? h('img', { src: t, alt: '', loading: 'lazy' }) : null, badge),
       h('p', { class: 'nm' }, it.title || 'Untitled'));
   };
   async function loadMore() {
     try {
-      const others = await data.listMore(id);
+      // Ranked for this viewer by the database (leaning to items like this one, skipping what they finished). Before the
+      // database update, or if it cannot answer, it is the latest others as before.
+      const ranked = await data.relatedRanked(id, 4);
+      let others;
+      if (ranked && ranked.length) {
+        const rows = await data.itemsByIds(ranked.map((r) => r.item_id));
+        const by = new Map(rows.map((r) => [r.id, r]));
+        others = ranked.map((r) => by.get(r.item_id)).filter(Boolean);
+      } else others = await data.listMore(id);
       if (!others.length) return;
-      moreGrid.replaceChildren(...others.map(miniCard));
+      relatedFirst = others[0];
+      moreGrid.replaceChildren(...others.map((it, i) => miniCard(it, i)));
       moreBox.hidden = false;
+      watchImpressions(moreGrid, 'related');
     } catch { /* the section simply stays hidden */ }
   }
 
@@ -445,7 +510,7 @@ async function main() {
       h('div', { class: 'invite-box' },
         h('button', { class: 'invite-x', type: 'button', 'aria-label': 'Close', onclick: close }, '×'),
         h('h2', {}, 'Download'),
-        h('div', { class: 'dl-opts' }, opt('Audio', audioKey), opt('Video', videoKey, ytWatch ? 'On YouTube only' : 'Not available yet'), bothOpt)));
+        h('div', { class: 'dl-opts' }, opt('Audio', audioKey), opt('Video', videoKey), bothOpt)));
     document.addEventListener('keydown', onKey);
     document.body.append(wrap);
   }
@@ -461,6 +526,7 @@ async function main() {
   root.replaceChildren(...[
     titleBox,
     media,
+    ytBtn,
     h('p', { class: 'meta' }, fmtAgo(item.published_at), ' · ', views),
     description ? description.el : null,
     h('div', { class: 'reacts', role: 'group', 'aria-label': 'Reactions and comments' }, [likeBtn, comBtn, dlBtn, shareBtn].filter(Boolean)),

@@ -2,11 +2,14 @@
 //  - Hero: a background picture that changes every day (up to 7, uploaded in the Studio), what the site offers, and the
 //    live (now or next) when there is one. People without an account also see one quiet line inviting them to join.
 //  - Filter: (when both exist) All formats / Audio / Video.
+//  - Order: ranked for each viewer by the database (new and matching their taste first). A visitor sees New, then most liked.
+//    A Continue row above lists what a signed-in viewer left part-way.
 //  - Cards: exactly 16:9. They show at a glance whether it is audio or video, how long it is, and read-only counts.
 //    Reacting happens on the item page.
 import { h } from '../shared/dom.js';
 import { initAuth, mountAccountChip, isMember, onAuth } from './auth-ui.js';
-import { listItems, listHero, mediaUrl, friendly, nextLive } from './data.js';
+import { listItems, listHero, mediaUrl, friendly, nextLive, feedRanked, continueRows } from './data.js';
+import { mixRanked, rememberTap, watchImpressions } from './suggest.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const ic = (inner, fill) => {
@@ -28,14 +31,14 @@ const ICONS = {
 const clock = (s) => { s = Math.round(Number(s) || 0); if (!s) return ''; const m = Math.floor(s / 60); const r = s % 60; return `${m}:${String(r).padStart(2, '0')}`; };
 const isVideo = (it) => it.kind === 'video' || /^video\//.test(it.mime || '');
 
-function card(it) {
+function card(it, rank) {
   const video = isVideo(it);
   const title = it.title || 'Untitled';
   const thumb = it.public_thumb_key ? mediaUrl(it.public_thumb_key) : '';
   // A drawn title card already shows the title; a picture of your own gets the title added.
   const showTitle = it.thumb_kind !== 'title' && it.thumb_kind !== 'scene';
   const len = clock(it.duration);
-  return h('a', { class: 'pcard ' + (video ? 'is-video' : 'is-audio'), href: `/poem/?id=${it.id}`, 'aria-label': `${title}. ${video ? 'Video' : 'Audio'}${len ? ', ' + len : ''}` },
+  return h('a', { class: 'pcard ' + (video ? 'is-video' : 'is-audio'), href: `/poem/?id=${it.id}`, 'data-item': it.id, 'data-rank': String(rank), onclick: () => rememberTap('feed', it.id), 'aria-label': `${title}. ${video ? 'Video' : 'Audio'}${len ? ', ' + len : ''}` },
     thumb ? h('img', { class: 'pc-img', src: thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'pc-img ph' }),
     h('span', { class: 'pc-type' }, ic(video ? ICONS.video : ICONS.audio), video ? 'Video' : 'Audio', len ? h('span', { class: 'pc-len' }, ` · ${len}`) : null),
     video ? h('span', { class: 'pc-play', 'aria-hidden': 'true' }, ic(ICONS.play, true)) : null,
@@ -81,6 +84,25 @@ function buildHeroActions() {
   }).catch(() => {});
 }
 
+// What a signed-in viewer left part-way: a thumbnail, the title and how far they got. Tapping one carries on from there.
+let contBuilt = false;
+async function buildContinue() {
+  const box = document.getElementById('continue');
+  if (!box || contBuilt || !isMember()) return;
+  contBuilt = true;
+  const rows = await continueRows(8);
+  if (!rows || !rows.length) return;
+  box.querySelector('.contlist').replaceChildren(...rows.map((r) => {
+    const t = r.public_thumb_key ? mediaUrl(r.public_thumb_key) : '';
+    const pct = r.item_duration ? Math.min(100, Math.round((r.last_position / r.item_duration) * 100)) : 0;
+    return h('a', { class: 'contcard', href: `/poem/?id=${r.item_id}`, onclick: () => rememberTap(null, r.item_id), 'aria-label': `Continue ${r.title || 'Untitled'}` },
+      t ? h('img', { src: t, alt: '', loading: 'lazy' }) : h('div', { class: 'ph' }),
+      h('span', { class: 'ct' }, r.title || 'Untitled'),
+      h('span', { class: 'cbar' }, h('i', { style: `width:${pct}%` })));
+  }));
+  box.hidden = false;
+}
+
 function buildFilters(items, onChange) {
   const box = document.getElementById('filters');
   const state = { fmt: 'all' };
@@ -101,12 +123,22 @@ async function main() {
   initAuth();
   const grid = document.getElementById('grid');
   buildHeroActions();
+  buildContinue(); onAuth(buildContinue);
   listHero().then(buildHero, () => {});
   try {
     const items = await listItems();
+    // The database's ranking for this viewer (or for a visitor). Items it does not rank (for example a link-only post) follow in date order.
+    const ranked = await feedRanked(60);
+    if (ranked && ranked.length) {
+      const pos = new Map(mixRanked(ranked).map((r, i) => [r.item_id, i]));
+      items.sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e6) - (pos.has(b.id) ? pos.get(b.id) : 1e6));
+    }
+    let stopWatching = null;
     const draw = () => {
       const rows = items.filter((it) => f.fmt === 'all' || (f.fmt === 'video' ? isVideo(it) : !isVideo(it)));
-      grid.replaceChildren(...(rows.length ? rows.map(card) : [h('p', { class: 'empty' }, items.length ? 'Nothing here yet.' : 'The first poem is on its way.')]));
+      grid.replaceChildren(...(rows.length ? rows.map((it, i) => card(it, i + 1)) : [h('p', { class: 'empty' }, items.length ? 'Nothing here yet.' : 'The first poem is on its way.')]));
+      if (stopWatching) stopWatching();
+      stopWatching = watchImpressions(grid, 'feed');
     };
     const f = buildFilters(items, draw);
     draw();
