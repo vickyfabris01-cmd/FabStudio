@@ -16,6 +16,8 @@ import { CONFIG } from '../../shared/config.js';
 import { performanceView } from './performance.js';
 import { engine } from './live-engine.js';
 import { folderSupported, listFolders, addFolder, removeFolder, folderAllowed } from './console/myaudio.js';
+import { tagsSettingsPanel } from './tags-panel.js';
+import { suggestPanel } from './suggest-panel.js';
 
 const app = document.getElementById('app');
 // On a laptop (900px and wider) the app opens on the Home page and has no sidebar: Home, the "‹ Home" button and
@@ -746,6 +748,8 @@ async function settingsView() {
       h('progress', { max: 100, value: 0 }),
       h('p', { class: 'muted small' }, 'Cloud usage will show here once it is configured.')),
     heroPanel,
+    tagsSettingsPanel(),
+    suggestPanel(),
     h('div', { class: 'panel' }, h('h3', {}, 'Publishing defaults'),
       h('label', { class: 'row check' }, allowDl, h('span', {}, 'Allow download on new items')),
       h('p', { class: 'muted small' }, 'This is only the starting choice for new items on this device. Each item has its own Allow download switch, in the New item form and on its page.')),
