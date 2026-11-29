@@ -6,16 +6,18 @@ import { sb } from '../../shared/supabase.js';
 import { db } from './db.js';
 
 const CATALOG = 'tags:catalog';
+// A request that never answers (weak mobile signal) must not leave a screen waiting for ever.
+const within = (promise, ms = 8000) => Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('The connection is too slow. Try again.')), ms))]);
 
 /* ---------- the catalogue ---------- */
 // { types: [{ id, name, tags: [{ id, name, system }] }], error }  (error is set when the database update is not run yet)
 export async function loadCatalog() {
   if (navigator.onLine) {
     try {
-      const [types, tags] = await Promise.all([
+      const [types, tags] = await within(Promise.all([
         sb.from('tag_types').select('id,name,sort').order('sort'),
         sb.from('tags').select('id,type_id,name,system_key').order('name'),
-      ]);
+      ]));
       if (types.error) throw types.error;
       if (tags.error) throw tags.error;
       const cat = {
@@ -85,7 +87,7 @@ export async function itemTagIds(id) {
   if (row?.tagsDirty && row.tagIds) return row.tagIds;     // a change that has not reached the server yet wins
   if (navigator.onLine) {
     try {
-      const { data, error } = await sb.from('item_tags').select('tag_id,tags(system_key)').eq('item_id', id);
+      const { data, error } = await within(sb.from('item_tags').select('tag_id,tags(system_key)').eq('item_id', id));
       if (error) throw error;
       const ids = data.filter((r) => !r.tags?.system_key).map((r) => r.tag_id);
       if (row) await db.items.update(id, { tagIds: ids });
