@@ -34,6 +34,7 @@ const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 
 export function tagsSettingsPanel() {
   const box = h('div', { class: 'panel' }, h('h3', {}, 'Tags'), h('p', { class: 'muted' }, 'Loading…'));
   const paint = async () => {
+   try {
     const cat = await loadCatalog();
     if (cat.error && !cat.types.length) { box.replaceChildren(h('h3', {}, 'Tags'), h('p', { class: 'muted small' }, cat.error)); return; }
     const sections = cat.types.map((type) => {
@@ -54,6 +55,10 @@ export function tagsSettingsPanel() {
     box.replaceChildren(h('h3', {}, 'Tags'),
       h('p', { class: 'muted small' }, 'Every item needs at least one tag before it is published or updated. You choose tags from these lists on the item page. Renaming a tag changes it on every item.'),
       ...sections);
+   } catch (e) {
+    // Tags can never stop Settings from opening: whatever goes wrong shows here, inside this panel only.
+    box.replaceChildren(h('h3', {}, 'Tags'), h('p', { class: 'error small' }, 'Tags could not load: ' + (e?.message || e)));
+   }
   };
   paint();
   return box;
