@@ -61,3 +61,27 @@ export function friendly(e) {
 export const getLive = (id) => must(sbp.from('live_public').select('*').eq('id', id).maybeSingle());
 // The next or current live, for the banner on the home page.
 export const nextLive = () => must(sbp.from('live_public').select('id,title,state,starts_at').in('state', ['live', 'scheduled']).order('state', { ascending: true }).order('starts_at', { ascending: true, nullsFirst: false }).limit(1)).then((r) => r[0] || null);
+
+// ---- playback facts and history (migration 014). Every call looks only at the signed-in viewer's own rows.
+// get_progress: where this viewer got to in this item, or null.
+export async function getProgress(id) {
+  try { const r = await must(sbp.rpc('get_progress', { p_item: id })); return Array.isArray(r) ? r[0] || null : r || null; } catch { return null; }
+}
+// save_progress: best effort, never throws. On leaving the page the request is sent with keepalive so it still goes out.
+export function saveProgress(params, { keepalive = false, token = '' } = {}) {
+  try {
+    if (keepalive && token) {
+      fetch(`${CONFIG.SUPABASE_URL}/rest/v1/rpc/save_progress`, {
+        method: 'POST', keepalive: true,
+        headers: { apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      }).catch(() => {});
+      return;
+    }
+    sbp.rpc('save_progress', params).then(() => {}, () => {});
+  } catch { /* progress is best effort */ }
+}
+export const recordOutbound = (id) => { try { sbp.rpc('record_outbound', { p_item: id }).then(() => {}, () => {}); } catch { /* best effort */ } };
+export const myHistory = (limit = 50) => must(sbp.rpc('my_history', { p_limit: limit }));
+export const hideHistory = (id) => must(sbp.rpc('hide_history', { p_item: id }));
+export const myReactionsList = (limit = 50) => must(sbp.rpc('my_reactions', { p_limit: limit }));

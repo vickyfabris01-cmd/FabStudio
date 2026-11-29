@@ -12,12 +12,15 @@ import { createSelection, selectBar, tickBox } from './select.js';
 import { downloadName, extOf } from '../../shared/dl-name.js';
 import { extractAudio } from './mp4-audio.js';
 import { scenePanel } from './scene-panel.js';
-import { youtubeButton, publicUrl, pickYouTubeVideo, youtubeStudioUrl, youtubeThumbUrl } from './youtube.js';
+import { publicUrl, pickYouTubeVideo, youtubeStudioUrl, youtubeThumbUrl } from './youtube.js';
+import { itemTagsPanel } from './tags-panel.js';
+import { itemTagIds } from './tags.js';
 import { h, fmtDur, fmtSize, fmtDate, fmtAgo, extFor, toast, probeDuration, openModal, popMenu, micIcon, uploadIcon, dotsIcon, eyeIcon, loveIcon, likeIcon, commentIcon, shareIcon, pencilIcon, playIcon, pauseIcon } from './ui.js';
 
 // One place to change the upload limits.
-// Every published item (and every recap part) is at most 10 minutes. Items published before this rule keep working.
-export const LIMITS = { videoSeconds: 600, videoMB: 500, audioSeconds: 600, audioMB: 100 };
+// Every published item (and every recap part) is at most 12 minutes. Items published before this rule keep working.
+// (The Worker has its own cap, MAX_UPLOAD_MB in wrangler.toml: keep it at least as high as videoMB.)
+export const LIMITS = { videoSeconds: 720, videoMB: 600, audioSeconds: 720, audioMB: 100 };
 
 // The device's default for the "Allow download" switch of new items (Settings changes it).
 export const allowDownloadDefault = () => { try { return JSON.parse(localStorage.getItem('fabstudio.prefs') || '{}').allowDownload !== false; } catch { return true; } };
@@ -126,7 +129,6 @@ export async function putAlt(row, { blob, mime, ext, duration }) {
   if (row.altKey && row.altKey !== key && row.remote) { try { await deleteMedia(row.altKey); } catch { /* the old file stays unused */ } }
   await db.items.update(row.id, {
     altBlob: blob, altMime: mime, altKey: key, altPending: 1, altDuration: duration, publicAltKey: null,
-    ...(row.kind === 'audio' && row.youtubeId ? { youtubeId: null } : {}),   // an item has one video: the new file replaces a linked YouTube video
     updatedAt: now(), dirty: 1, ...(row.status === 'published' ? { needsRepublish: 1 } : {}),
   });
   syncSoon();
@@ -135,13 +137,11 @@ export async function putAlt(row, { blob, mime, ext, duration }) {
 // A post that only plays from YouTube (it has no audio or video file of its own).
 export const ytOnly = (r) => !!r.youtubeId && !r.mediaKey && !r.publicMediaKey;
 
-// Links a YouTube video to an audio item: it becomes the item's video, next to the audio. A video file that was
-// uploaded before is replaced, because an item has one video. Returns an error text, or '' when done.
+// Saves the optional YouTube link of an item: listeners get a "Watch on YouTube" button that opens YouTube. Nothing plays
+// in the app from it, and it does not touch the item's own audio or video files. Returns an error text, or '' when done.
 export async function linkYoutube(id, videoId) {
   const row = await db.items.get(id);
   if (!row) return 'That item is gone.';
-  if (row.kind !== 'audio') return 'Only an audio item can have a YouTube video.';
-  if (row.altKey) await removeAlt(id);
   await db.items.update(id, { youtubeId: videoId, updatedAt: now(), dirty: 1 });
   syncSoon();
   return '';
@@ -243,6 +243,7 @@ export async function removeAlt(id) {
   if (row.remote) { try { await deleteMedia(row.altKey); } catch { /* ignore */ } }
   await db.items.update(id, {
     altBlob: undefined, altMime: null, altKey: null, altPending: 0, altDuration: null, publicAltKey: null,
+    ...(row.kind === 'audio' ? { lyricsAvailable: false } : {}),   // lyrics are only in the video, so they go with it
     updatedAt: now(), dirty: 1, ...(row.status === 'published' ? { needsRepublish: 1 } : {}),
   });
   syncSoon();
@@ -405,6 +406,24 @@ let editNext = null;
 let versionButtons = null;
 export const setVersionButtons = (fn) => { versionButtons = fn; };                // set by a card's Edit: the item page then opens its edit form straight away
 
+// Published items that have no tags yet (the first Update of each needs one). Shown once, quietly, when online.
+async function untaggedNote(box, all, nav) {
+  if (!navigator.onLine) return;
+  try {
+    const ids = all.filter((r) => r.status === 'published').map((r) => r.id);
+    if (!ids.length) return;
+    const { data, error } = await sb.from('item_tags').select('item_id,tags(system_key)').in('item_id', ids);
+    if (error) return;
+    const tagged = new Set(data.filter((r) => !r.tags?.system_key).map((r) => r.item_id));
+    const missing = all.filter((r) => r.status === 'published' && !tagged.has(r.id));
+    if (!missing.length || !box.isConnected) return;
+    box.replaceChildren(
+      h('p', {}, `${missing.length} published item${missing.length === 1 ? ' has' : 's have'} no tags yet. Each needs one before its next Update.`),
+      h('button', { class: 'btn small', type: 'button', onclick: () => nav.open(missing[0].id) }, 'Tag the next one'));
+    box.hidden = false;
+  } catch { /* the note simply stays hidden */ }
+}
+
 export async function publishListView(nav) {
   const all = (await db.items.toArray()).filter((r) => r.kind !== 'live').sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   const rows = all.filter((r) => (listFilter === 'published' ? r.status === 'published' : listFilter === 'drafts' ? r.status !== 'published' : true));
@@ -513,11 +532,13 @@ export async function publishListView(nav) {
     catch (e) { toast(e.message || String(e)); }
   };
 
+  const tagNote = h('div', { class: 'panel', hidden: true });
   const live = h('button', { class: 'iconbtn mic', type: 'button', 'aria-label': 'Go live (coming later)', onclick: () => toast('Going live comes in a later phase.') }, micIcon(22));
   const el = h('section', { class: 'view' },
     h('div', { class: 'toolbar' }, h('h2', {}, 'Studio'),
-      h('div', { class: 'row' }, youtubeButton(() => nav.refresh()), live, window.matchMedia('(min-width: 900px)').matches ? h('button', { class: 'btn primary', onclick: () => nav.bake() }, 'Bake') : null)),
-    filters, selBar.el, list, upload);
+      h('div', { class: 'row' }, live, window.matchMedia('(min-width: 900px)').matches ? h('button', { class: 'btn primary', onclick: () => nav.bake() }, 'Bake') : null)),
+    filters, tagNote, selBar.el, list, upload);
+  untaggedNote(tagNote, all, nav);
 
   if (navigator.onLine && stats.size) {
     loadCounters().then(() => { for (const [id, st] of stats) st.paint(counterCache.get(id)); }).catch(() => {});
@@ -922,6 +943,7 @@ async function existingView(first, nav) {
   const isAudioItem = () => item.kind === 'audio';
   const screensBox = h('div', { class: 'screens' });
   const sceneBox = h('div', {});   // Screen settings card (audio items only)
+  const tagsBox = itemTagsPanel({ id, getItem: () => item });
   const sig = () => JSON.stringify([item.altKey, item.altDuration, item.altPending, !!item.scene, item.duration, item.youtubeId || null]);
   let shown = '';
   async function altChanged() {
@@ -951,15 +973,14 @@ async function existingView(first, nav) {
     sceneBox.classList.add('flash');
     setTimeout(() => sceneBox.classList.remove('flash'), 1400);
   };
-  // The Video slot of an audio item: pick a video from your YouTube list (it is linked, nothing is copied) or upload an MP4.
+  // The optional YouTube link: pick a video from your YouTube list. Listeners get a "Watch on YouTube" button; nothing plays from it here.
   const pickYoutube = async () => {
     const others = await db.items.filter((x) => x.youtubeId && x.id !== id).toArray();
     pickYouTubeVideo({
       exclude: others.map((x) => x.youtubeId),
       onPick: (v) => runVersion(async () => {
-        if (item.altKey && !confirm('Replace the uploaded video with this YouTube video?')) return '';
         const problem = await linkYoutube(id, v.id);
-        if (!problem) toast('Video linked. Listeners can now choose Listen or Watch.');
+        if (!problem) toast('Link saved. Listeners get a Watch on YouTube button.');
         return problem;
       }),
     });
@@ -1005,7 +1026,6 @@ async function existingView(first, nav) {
             h('div', { class: 'cover-off' }, up, h('p', { class: 'small' }, 'The video stays on YouTube. The audio is saved here, so it can be downloaded when you allow it.'))),
           h('div', { class: 'row screen-btns' }, h('button', { class: 'btn small', type: 'button', disabled: true }, 'Download')));
       }
-      if (which === 'video' && isAudioItem() && item.youtubeId) return youtubeScreen();
       const mine = item.kind === which;
       const exists = mine || !!item.altKey;
       const label = which === 'audio' ? 'Audio' : 'Video';
@@ -1017,9 +1037,8 @@ async function existingView(first, nav) {
       let overlay = [];
       if (!exists && which === 'video') {
         overlay = [
-          h('button', { class: 'btn small primary', type: 'button', onclick: pickYoutube }, 'Pick from YouTube'),
-          h('p', { class: 'small' }, 'Make the video elsewhere and upload it to YouTube, then pick it here.'),
-          h('button', { class: 'linkbtn', type: 'button', onclick: () => runVersion(uploadVersion) }, 'or upload an MP4 file')];
+          h('button', { class: 'btn small primary', type: 'button', onclick: () => runVersion(uploadVersion) }, 'Upload an MP4 file'),
+          h('p', { class: 'small' }, 'Make the video elsewhere, with or without lyrics, then upload it here. Up to 12 minutes and 600 MB.')];
       } else if (!exists) {
         const take = h('button', { class: 'btn small primary', type: 'button' }, 'Take the audio from the video');
         take.onclick = () => runVersion(() => makeAudioVersion(id), take);
@@ -1052,7 +1071,6 @@ async function existingView(first, nav) {
       if (!mine && exists) {
         const dots = h('button', { class: 'iconbtn', type: 'button', 'aria-label': `${label} version options` }, dotsIcon(20));
         const items = [];
-        if (which === 'video') items.push({ label: 'Pick from YouTube instead', onclick: pickYoutube });
         items.push({ label: which === 'video' ? 'Replace with an MP4 file' : 'Replace with an audio file', onclick: () => runVersion(uploadVersion) });
         items.push({ label: `Remove ${label.toLowerCase()} version`, danger: true, onclick: () => runVersion(async () => { if (!confirm(`Remove the ${label.toLowerCase()} version?`)) return ''; await removeAlt(id); return ''; }) });
         dots.onclick = () => popMenu(dots, items);
@@ -1088,8 +1106,36 @@ async function existingView(first, nav) {
     };
     return h('label', { class: 'row check' }, cb, h('span', {}, label));
   };
+  // Lyrics are only in the video version, so the switch needs one. It adds the locked Lyrics tag by itself.
+  const hasVideo = () => item.kind === 'video' || !!item.altKey;
+  function lyricsFlag() {
+    const cb = h('input', { type: 'checkbox', checked: hasVideo() && !!item.lyricsAvailable, disabled: !hasVideo() });
+    cb.onchange = async () => {
+      await db.items.update(id, { lyricsAvailable: cb.checked, updatedAt: now(), dirty: 1 });
+      item = await db.items.get(id);
+      syncSoon();
+      tagsBox.repaint?.();
+      toast('Saved.');
+    };
+    return [h('label', { class: 'row check' }, cb, h('span', {}, 'Lyrics available (in the video)')),
+      hasVideo() ? null : h('p', { class: 'muted small' }, 'Upload a video version first. Lyrics only exist in the video, and listeners who watch see them.')];
+  }
+  function youtubeRow() {
+    if (fromYt()) return null;
+    const vid = item.youtubeId;
+    return h('div', { class: 'stack' },
+      h('p', { class: 'muted small' }, vid ? `Watch on YouTube link: youtu.be/${vid}` : 'Optional: add a YouTube link. Listeners get a Watch on YouTube button; the video does not play in the app.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn small', type: 'button', onclick: pickYoutube }, vid ? 'Change link' : 'Add YouTube link'),
+        vid ? h('button', { class: 'btn small', type: 'button', onclick: () => runVersion(async () => { await unlinkYoutube(id); return ''; }) }, 'Remove link') : null));
+  }
   function paintActions() {
-    const go = () => { requestPublish(id, item.title); toast(navigator.onLine ? 'Publishing in the background. You can leave this page.' : 'Saved. It will publish when you are back online.'); };
+    const go = async () => {
+      const tags = await itemTagIds(id);
+      if (tags && !tags.length) { toast('Add at least one tag first. Tags are on this page.'); tagsBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+      requestPublish(id, item.title);
+      toast(navigator.onLine ? 'Publishing in the background. You can leave this page.' : 'Saved. It will publish when you are back online.');
+    };
     const buttons = [];
     if (!fromYt() && !published()) buttons.push(h('button', { class: 'btn primary', type: 'button', onclick: guarded(async () => go()) }, 'Publish'));
     if (!fromYt() && published() && item.needsRepublish) buttons.push(h('button', { class: 'btn primary', type: 'button', onclick: guarded(async () => go()) }, 'Update'));
@@ -1104,6 +1150,8 @@ async function existingView(first, nav) {
       flag('Allow comments', 'commentsEnabled'),
       flag('Allow reactions', 'reactionsEnabled'),
       flag('Allow download', 'allowDownload'),
+      lyricsFlag(),
+      youtubeRow(),
       published() && item.needsRepublish ? h('p', { class: 'muted small' }, 'Something changed (thumbnail or a version). Update to show it on the public page.') : null,
       !busy && (item.mediaPending || item.thumbPending || item.altPending || item.bgPending) ? h('p', { class: 'muted small' }, 'Files are waiting to upload.') : null,
       busy ? null : h('div', { class: 'stack' }, buttons));
@@ -1128,13 +1176,13 @@ async function existingView(first, nav) {
     put(root, toolbar,
       h('div', { class: 'ip-grid' },
         h('div', { class: 'ip-main' }, titleBox, status, screensBox, descBox, published() ? statRow : null, commentsBox),
-        h('div', { class: 'ip-side' }, progressSlot, actions, sceneBox, danger)));
+        h('div', { class: 'ip-side' }, progressSlot, tagsBox, actions, sceneBox, danger)));
   } else {
     put(root,
       toolbar,
       titleBox, status, screensBox, descBox,
       published() ? statRow : null,
-      progressSlot, sceneBox, actions, danger, commentsBox);
+      progressSlot, tagsBox, sceneBox, actions, danger, commentsBox);
   }
 
   disposers.push(onPublishJobs((j) => {

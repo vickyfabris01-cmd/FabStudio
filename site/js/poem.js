@@ -6,7 +6,8 @@ import * as data from './data.js';
 import { maybeInvite } from './invite.js';
 import { downloadName, extOf } from '../shared/dl-name.js';
 import { drawScene, SCENE_W, SCENE_H } from '../shared/scene.js';
-import { youtubePlayer } from './youtube-embed.js';
+import { isYouTubeId } from '../shared/youtube-id.js';
+import { createTracker, resumePoint } from './tracker.js';
 
 const svg = (inner, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="${cls}">${inner}</svg>`;
 const ICON = {
@@ -208,15 +209,19 @@ async function main() {
   const audioUrl = data.mediaUrl(audioKey);
   const videoUrl = data.mediaUrl(videoKey);
   const sceneOn = item.kind === 'audio' && item.scene;
-  const lyricLines = sceneOn && Array.isArray(item.lyrics) && item.lyrics.length ? item.lyrics : null;
+  const lyricLines = null;   // lyrics are only inside the video version now; the animated screen draws none
 
-  // A post that only comes from YouTube plays in YouTube's player. An item with its own audio can also have a YouTube
-  // video: that is its Watch side, and Listen plays the audio file.
-  const ytOnlyPost = !!item.youtube_id && !item.public_media_key;
-  const ytWatch = !!item.youtube_id && !!audioUrl && !videoUrl ? item.youtube_id : '';
-  const player = ytOnlyPost ? youtubePlayer(item, { thumbUrl: thumb, isMember, requireAuth }) : buildPlayer();
+  // Every item has its own audio or video file, so every play can be followed. A YouTube link is only a button that opens
+  // YouTube (below). A leftover post that has no file of its own shows a card with that button instead of a player.
+  const ytId = isYouTubeId(item.youtube_id) ? item.youtube_id : '';
+  const ytLinkOnly = !!ytId && !item.public_media_key;
+  const tracker = createTracker({ item: { id, duration: item.duration }, isMember, getSession });
+  const player = ytLinkOnly ? linkOnlyCard() : buildPlayer();
+  function linkOnlyCard() {
+    return { el: h('div', { class: 'player-wrap' }, thumb ? h('img', { class: 'cover', src: thumb, alt: '' }) : null), media: () => null, play: () => Promise.resolve() };
+  }
   function buildPlayer() {
-    const both = !!(audioUrl && (videoUrl || ytWatch));
+    const both = !!(audioUrl && videoUrl);
     const KEY = 'fp.mode';
     let saved = null;
     try { saved = localStorage.getItem(KEY); } catch { /* private mode */ }
@@ -225,6 +230,19 @@ async function main() {
     let cur = null;
 
     const wire = (m) => {
+      tracker.attach(m, cur?.mode);
+      // At the end, a replay button sits over the player. It goes away as soon as playback starts again.
+      let again = null;
+      const clearAgain = () => { again?.remove(); again = null; };
+      m.addEventListener('ended', () => {
+        clearAgain();
+        again = h('button', { class: 'replay', type: 'button', 'aria-label': 'Replay' }, 'Replay');
+        again.innerHTML = ICON.play + '<span>Replay</span>';
+        again.onclick = () => { clearAgain(); try { m.currentTime = 0; } catch { /* starts from the top anyway */ } m.play().catch(() => {}); };
+        slot.append(again);
+      });
+      m.addEventListener('play', clearAgain);
+      m.addEventListener('seeking', clearAgain);
       // Playing needs an account. Someone who is not signed in is stopped here and asked to sign in; once they
       // have, playback carries on (if the browser blocks that, one tap on play does).
       m.addEventListener('play', () => {
@@ -246,13 +264,6 @@ async function main() {
     };
     const mount = (m, at = 0, resume = false) => {
       let media;
-      if (m === 'watch' && ytWatch) {
-        // the linked YouTube video: it starts where the listener was (YouTube cannot give its position back)
-        const yp = youtubePlayer(item, { thumbUrl: thumb, isMember, requireAuth, start: at, now: resume, note: false });
-        slot.replaceChildren(yp.el);
-        cur = { media: null, mode: 'watch' };
-        return;
-      }
       if (m === 'watch') {
         media = h('video', { class: 'player', controls: true, playsinline: true, preload: 'metadata', poster: thumb, src: videoUrl });
         slot.replaceChildren(media);
@@ -283,9 +294,30 @@ async function main() {
       const btns = [['listen', mk('listen', 'Listen')], ['watch', mk('watch', 'Watch')]];
       el.append(h('div', { class: 'modes', role: 'group', 'aria-label': 'Listen or watch' }, btns.map((x) => x[1])));
     }
-    return { el, media: () => cur.media, play: () => (cur.media ? cur.media.play() : Promise.resolve()) };
+    return { el, media: () => cur.media, play: () => (cur.media ? cur.media.play() : Promise.resolve()), current: () => cur };
   }
   const media = player.el;
+
+  // Resume: a signed-in viewer who left part-way carries on from there (nothing starts by itself). A finished item starts from the top.
+  let resumed = false;
+  async function loadResume() {
+    const s = getSession();
+    if (resumed || ytLinkOnly || !s || s.user.is_anonymous || !player.current) return;
+    resumed = true;
+    const row = await data.getProgress(id);
+    const c = player.current();
+    const m = c && c.media;
+    if (!m || !m.paused || (m.currentTime || 0) > 1) return;
+    const at = resumePoint(row, Number.isFinite(m.duration) && m.duration > 0 ? m.duration : item.duration);
+    if (!at) return;
+    const go = () => { try { m.currentTime = at; toast(`Carrying on from ${fmtDur(at)}.`); } catch { /* the start stays */ } };
+    if (m.readyState >= 1) go(); else m.addEventListener('loadedmetadata', go, { once: true });
+  }
+  loadResume();
+  onAuth(loadResume);
+
+  // The optional YouTube link: a button that opens YouTube. It does not play inside the app.
+  const ytBtn = ytId ? h('a', { class: 'yt-link', href: `https://youtu.be/${ytId}`, target: '_blank', rel: 'noopener', onclick: () => data.recordOutbound(id) }, 'Watch on YouTube') : null;
   /* Like and the comment button */
   let mine = new Set();
   const nLike = h('span', { class: 'n' }, '0');
@@ -445,7 +477,7 @@ async function main() {
       h('div', { class: 'invite-box' },
         h('button', { class: 'invite-x', type: 'button', 'aria-label': 'Close', onclick: close }, '×'),
         h('h2', {}, 'Download'),
-        h('div', { class: 'dl-opts' }, opt('Audio', audioKey), opt('Video', videoKey, ytWatch ? 'On YouTube only' : 'Not available yet'), bothOpt)));
+        h('div', { class: 'dl-opts' }, opt('Audio', audioKey), opt('Video', videoKey), bothOpt)));
     document.addEventListener('keydown', onKey);
     document.body.append(wrap);
   }
@@ -461,6 +493,7 @@ async function main() {
   root.replaceChildren(...[
     titleBox,
     media,
+    ytBtn,
     h('p', { class: 'meta' }, fmtAgo(item.published_at), ' · ', views),
     description ? description.el : null,
     h('div', { class: 'reacts', role: 'group', 'aria-label': 'Reactions and comments' }, [likeBtn, comBtn, dlBtn, shareBtn].filter(Boolean)),

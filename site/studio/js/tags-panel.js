@@ -1,0 +1,181 @@
+// Two screens for tags.
+//   tagsSettingsPanel()  Settings > Tags: add, rename and delete tags, grouped by type.
+//   itemTagsPanel()      the item page: choose tags from dropdowns (you can only pick, never type a new one here).
+// Deleting a tag that is in use lists the items that rely on it. Each row has an x to take the tag off that item; an item
+// whose only tag this is asks for a replacement tag instead, so no item is ever left without a tag.
+import { h, toast, openModal } from './ui.js';
+import { loadCatalog, addTag, renameTag, deleteTag, tagUsage, detachTag, itemTagIds, setItemTags } from './tags.js';
+
+const CSS = `
+.tg-type{margin:.9rem 0 0}
+.tg-type h4{margin:0 0 .35rem}
+.tg-list{list-style:none;margin:0;padding:0;display:grid;gap:.3rem}
+.tg-row{display:flex;align-items:center;gap:.5rem;min-height:2.2rem}
+.tg-row .grow{min-width:0;overflow-wrap:anywhere}
+.tg-lock{font-size:.78rem;color:var(--muted)}
+.tg-add{display:flex;gap:.5rem;margin-top:.45rem}
+.tg-add input{flex:1;min-width:0}
+.tg-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.2rem 0 .6rem}
+.tg-chip{display:inline-flex;align-items:center;gap:.3rem;padding:.2rem .35rem .2rem .65rem;border:1px solid var(--line);border-radius:999px;font-size:.88rem;background:var(--surface)}
+.tg-chip.locked{padding-right:.65rem;color:var(--muted)}
+.tg-chip button{border:0;background:none;color:inherit;font-size:1.05rem;line-height:1;cursor:pointer;padding:.1rem .3rem;border-radius:50%}
+.tg-picks{display:grid;gap:.45rem}
+.tg-picks select{width:100%}
+.tg-use{max-height:46dvh;overflow:auto}
+.tg-use .tg-row{flex-wrap:wrap}
+`;
+const style = document.createElement('style');
+style.textContent = CSS;
+document.head.append(style);
+
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+
+/* ---------- Settings > Tags ---------- */
+export function tagsSettingsPanel() {
+  const box = h('div', { class: 'panel' }, h('h3', {}, 'Tags'), h('p', { class: 'muted' }, 'Loading…'));
+  const paint = async () => {
+    const cat = await loadCatalog();
+    if (cat.error && !cat.types.length) { box.replaceChildren(h('h3', {}, 'Tags'), h('p', { class: 'muted small' }, cat.error)); return; }
+    const sections = cat.types.map((type) => {
+      const input = h('input', { type: 'text', maxlength: 40, placeholder: `New ${type.name.toLowerCase()} tag`, 'aria-label': `New ${type.name} tag` });
+      const add = h('button', { class: 'btn small', type: 'button' }, 'Add');
+      const go = async () => {
+        add.disabled = true;
+        try { await addTag(type.id, input.value); input.value = ''; await paint(); }
+        catch (e) { toast(e.message || String(e)); add.disabled = false; }
+      };
+      add.onclick = go;
+      input.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+      const rows = [...type.tags].sort(byName).map((tag) => tagRow(tag, cat, paint));
+      return h('div', { class: 'tg-type' }, h('h4', {}, type.name),
+        rows.length ? h('ul', { class: 'tg-list' }, rows) : h('p', { class: 'muted small' }, 'No tags yet.'),
+        h('div', { class: 'tg-add' }, input, add));
+    });
+    box.replaceChildren(h('h3', {}, 'Tags'),
+      h('p', { class: 'muted small' }, 'Every item needs at least one tag before it is published or updated. You choose tags from these lists on the item page. Renaming a tag changes it on every item.'),
+      ...sections);
+  };
+  paint();
+  return box;
+}
+
+function tagRow(tag, cat, repaint) {
+  if (tag.system) return h('li', { class: 'tg-row' }, h('span', { class: 'grow' }, tag.name), h('span', { class: 'tg-lock' }, 'set by the Lyrics switch'));
+  const name = h('span', { class: 'grow' }, tag.name);
+  const row = h('li', { class: 'tg-row' }, name);
+  const rename = h('button', { class: 'btn small', type: 'button' }, 'Rename');
+  const del = h('button', { class: 'btn small danger', type: 'button' }, 'Delete');
+  rename.onclick = () => {
+    const input = h('input', { type: 'text', value: tag.name, maxlength: 40, 'aria-label': 'Tag name' });
+    const save = h('button', { class: 'btn small primary', type: 'button' }, 'Save');
+    const cancel = h('button', { class: 'btn small', type: 'button', onclick: () => repaint() }, 'Cancel');
+    const go = async () => {
+      if (input.value.trim() === tag.name) return repaint();
+      save.disabled = true;
+      try { await renameTag(tag.id, input.value); toast('Renamed.'); await repaint(); }
+      catch (e) { toast(e.message || String(e)); save.disabled = false; }
+    };
+    save.onclick = go;
+    input.onkeydown = (e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') repaint(); };
+    row.replaceChildren(input, save, cancel);
+    input.focus();
+    input.select();
+  };
+  del.onclick = async () => {
+    del.disabled = true;
+    try {
+      const used = await tagUsage(tag.id);
+      if (!used.length) { await deleteTag(tag.id); toast(`Deleted “${tag.name}”.`); await repaint(); return; }   // not used: it just goes
+      openDeleteModal(tag, used, cat, repaint);
+    } catch (e) { toast(e.message || String(e)); }
+    del.disabled = false;
+  };
+  row.append(rename, del);
+  return row;
+}
+
+function openDeleteModal(tag, used, cat, repaint) {
+  const left = new Set(used.map((u) => u.id));
+  const del = h('button', { class: 'btn danger', type: 'button', disabled: true }, 'Delete tag');
+  const cancel = h('button', { class: 'btn', type: 'button' }, 'Close');
+  const note = h('p', { class: 'muted small' });
+  const list = h('ul', { class: 'tg-list tg-use' });
+  const { close } = openModal(h('h3', {}, `Delete “${tag.name}”?`),
+    h('p', { class: 'muted small' }, 'These items use this tag. Take it off each one first. An item whose only tag this is needs another tag in its place.'),
+    list, note, h('div', { class: 'row', style: 'justify-content:flex-end' }, cancel, del));
+  const refreshState = () => {
+    del.disabled = left.size > 0;
+    note.textContent = left.size ? `${left.size} item${left.size === 1 ? '' : 's'} left.` : 'No item uses this tag any more.';
+  };
+  const others = cat.types.flatMap((t) => t.tags.filter((x) => !x.system && x.id !== tag.id).map((x) => ({ ...x, type: t.name })));
+  for (const u of used) {
+    const row = h('li', { class: 'tg-row' }, h('span', { class: 'grow' }, u.title));
+    const done = () => { left.delete(u.id); row.remove(); refreshState(); };
+    if (u.others > 0) {
+      row.append(h('button', {
+        class: 'btn small', type: 'button', 'aria-label': `Remove the tag from ${u.title}`, onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          try { await detachTag(u.id, tag.id); done(); } catch (err) { toast(err.message || String(err)); e.currentTarget.disabled = false; }
+        },
+      }, '×'));
+    } else {
+      const pick = h('select', { 'aria-label': `Replacement tag for ${u.title}` }, h('option', { value: '' }, 'Replace with…'),
+        others.map((o) => h('option', { value: o.id }, `${o.type}: ${o.name}`)));
+      const go = h('button', { class: 'btn small primary', type: 'button', disabled: true }, 'Replace');
+      pick.onchange = () => { go.disabled = !pick.value; };
+      go.onclick = async () => {
+        go.disabled = true;
+        try { await detachTag(u.id, tag.id, pick.value); done(); } catch (err) { toast(err.message || String(err)); go.disabled = false; }
+      };
+      row.append(pick, go);
+    }
+    list.append(row);
+  }
+  refreshState();
+  cancel.onclick = () => { close(); repaint(); };
+  del.onclick = async () => {
+    del.disabled = true;
+    try { await deleteTag(tag.id); toast(`Deleted “${tag.name}”.`); close(); repaint(); }
+    catch (e) { toast(e.message || String(e)); del.disabled = false; }
+  };
+}
+
+/* ---------- the item page ---------- */
+// getItem(): the current item row (for the locked Lyrics chip). onChange(ids): called after the tags change.
+export function itemTagsPanel({ id, getItem, onChange }) {
+  const box = h('div', { class: 'panel' }, h('h3', {}, 'Tags'), h('p', { class: 'muted small' }, 'Loading…'));
+  let cat = null;
+  let ids = null;
+  const find = (tagId) => { for (const t of cat.types) { const x = t.tags.find((y) => y.id === tagId); if (x) return { ...x, type: t.name }; } return null; };
+  const commit = async (next) => {
+    ids = next;
+    await setItemTags(id, ids);
+    paint();
+    onChange?.(ids);
+  };
+  function paint() {
+    if (!cat || cat.error && !cat.types.length) { box.replaceChildren(h('h3', {}, 'Tags'), h('p', { class: 'muted small' }, cat?.error || 'Tags are not available.')); return; }
+    if (ids == null) { box.replaceChildren(h('h3', {}, 'Tags'), h('p', { class: 'muted small' }, 'Tags load when you are online.')); return; }
+    const chips = ids.map(find).filter(Boolean).map((t) => h('span', { class: 'tg-chip' }, `${t.name}`,
+      h('button', { type: 'button', 'aria-label': `Remove ${t.name}`, onclick: () => commit(ids.filter((x) => x !== t.id)) }, '×')));
+    if (getItem?.()?.lyricsAvailable) chips.push(h('span', { class: 'tg-chip locked', title: 'Set by the Lyrics available switch' }, 'Lyrics'));
+    const picks = cat.types.map((type) => {
+      const free = type.tags.filter((t) => !t.system && !ids.includes(t.id)).sort(byName);
+      const sel = h('select', { 'aria-label': `Add a ${type.name} tag`, disabled: !free.length },
+        h('option', { value: '' }, free.length ? `Add a ${type.name.toLowerCase()} tag…` : `${type.name}: none left`),
+        free.map((t) => h('option', { value: t.id }, t.name)));
+      sel.onchange = () => { if (sel.value) commit([...ids, sel.value]); };
+      return sel;
+    });
+    box.replaceChildren(h('h3', {}, 'Tags'),
+      chips.length ? h('div', { class: 'tg-chips' }, chips) : h('p', { class: 'error small' }, 'No tags yet. An item needs at least one before it can be published or updated.'),
+      h('div', { class: 'tg-picks' }, picks),
+      h('p', { class: 'muted small' }, 'Pick from the lists. New tags and renaming are in Settings.'));
+  }
+  (async () => {
+    [cat, ids] = await Promise.all([loadCatalog(), itemTagIds(id)]);
+    paint();
+  })();
+  box.repaint = paint;
+  return box;
+}

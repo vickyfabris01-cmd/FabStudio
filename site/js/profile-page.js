@@ -1,6 +1,7 @@
 // The profile page (/profile/): change your name, sign out, delete your account.
 import { initAuth, isMember, getSession, displayName, onAuth, updateDisplayName, signOutNow, deleteMyAccount, signInMethod } from './auth-ui.js';
-import { h, toast } from '../shared/dom.js';
+import { h, toast, fmtDur } from '../shared/dom.js';
+import * as data from './data.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,6 +47,40 @@ function confirmDelete() {
   dlg.showModal();
 }
 
+function thumbOf(key) {
+  const u = data.mediaUrl(key);
+  return u ? h('img', { src: u, alt: '', loading: 'lazy' }) : h('span', { class: 'ph' });
+}
+
+// The viewer's own watch history and reactions. Both come from functions that only ever return this viewer's rows.
+async function loadHistory() {
+  try {
+    const rows = await data.myHistory(50);
+    const ul = $('hist');
+    if (rows.length) {
+      ul.replaceChildren(...rows.map((r) => {
+        const li = h('li', {}, thumbOf(r.public_thumb_key),
+          h('div', { class: 'txt' }, h('a', { href: `/poem/?id=${r.item_id}` }, r.title || 'Untitled'),
+            h('span', { class: 'muted small' }, r.last_finished ? 'Finished' : `${fmtDur(r.last_position)} of ${fmtDur(r.item_duration)}`)),
+          h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${r.title || 'this entry'} from history`, onclick: async () => {
+            try { await data.hideHistory(r.item_id); li.remove(); if (!ul.children.length) $('histcard').hidden = true; } catch { toast('Could not remove it. Try again.'); }
+          } }, '×'));
+        return li;
+      }));
+      $('histcard').hidden = false;
+    }
+  } catch { /* the list stays hidden (for example before the database update is run) */ }
+  try {
+    const rows = await data.myReactionsList(50);
+    if (rows.length) {
+      $('reacts').replaceChildren(...rows.map((r) => h('li', {}, thumbOf(r.public_thumb_key),
+        h('div', { class: 'txt' }, h('a', { href: `/poem/?id=${r.item_id}` }, r.title || 'Untitled'),
+          h('span', { class: 'muted small' }, [r.liked ? 'Liked' : '', r.comments ? `${r.comments} comment${r.comments === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '))))));
+      $('reactcard').hidden = false;
+    }
+  } catch { /* the list stays hidden */ }
+}
+
 async function main() {
   await initAuth();
   if (!isMember()) { location.replace('/auth/?next=' + encodeURIComponent('/profile/')); return; }
@@ -80,6 +115,7 @@ async function main() {
   });
 
   $('del').addEventListener('click', confirmDelete);
+  loadHistory();
   onAuth((s) => { if (!s) location.replace('/'); });
 }
 main();

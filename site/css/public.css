@@ -241,3 +241,18 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.6); }
 .foot-follow a { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; color: var(--text); background: var(--surface); border: 1px solid var(--line); }
 .foot-follow a:hover, .foot-follow a:focus-visible { color: var(--accent); border-color: var(--accent); }
 .foot-follow svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- Part 1 of the suggestions plan: replay button, YouTube link, history lists ---- */
+.player-slot { position: relative; }
+.replay { position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1.3rem; border-radius: 999px; border: 1px solid rgba(255,255,255,.7); background: rgba(20,18,26,.78); color: #fff; font: inherit; font-weight: 600; cursor: pointer; z-index: 3; }
+.replay .ico { width: 20px; height: 20px; fill: currentColor; }
+.yt-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: .7rem 0 0; padding: .4rem 1.2rem; border: 1px solid var(--line); border-radius: 999px; color: var(--text); text-decoration: none; font-size: .92rem; }
+.yt-link:hover, .yt-link:focus-visible { border-color: var(--accent); color: var(--accent); }
+.hist { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.hist li { display: flex; align-items: center; gap: .7rem; min-width: 0; }
+.hist img { width: 72px; height: 40px; object-fit: cover; border-radius: 6px; background: var(--line); flex: none; }
+.hist .ph { width: 72px; height: 40px; border-radius: 6px; background: var(--line); flex: none; }
+.hist .txt { flex: 1; min-width: 0; }
+.hist .txt a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; color: var(--text); }
+.hist .x { border: 0; background: none; color: var(--muted); font-size: 1.3rem; line-height: 1; min-width: 40px; min-height: 40px; cursor: pointer; border-radius: 50%; }
+.hist .x:hover, .hist .x:focus-visible { color: var(--text); }
