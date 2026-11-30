@@ -103,21 +103,38 @@ function audioStage({ src, thumb, duration, title = '', scene = null, bgUrl = ''
   let analyser = null;
   let freq = null;
   let fake = false;
-  const setupAnalyser = () => {
-    if (ctx || fake) return;
+  // Hooks the page up to the real sound. Browsers only allow that after a tap, so a play that starts by itself (arriving from a card,
+  // or carrying on from where the viewer left) cannot do it yet: the bars move in a gentle pattern until the first tap anywhere on the
+  // page, or on play, and from then on they follow the audio. A context the browser keeps asleep is never connected, because the sound
+  // would go silent through it.
+  let setting = false;
+  const setupAnalyser = async () => {
+    if (ctx || fake || setting) return;
+    // The player was swapped for the video (or the page moved on): nothing left to hook up.
+    if (!audio.isConnected) { window.removeEventListener('pointerup', setupAnalyser); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC || !analyse || !audio.getAttribute('crossorigin')) { fake = true; return; }
+    if (!AC || !analyse || !audio.getAttribute('crossorigin')) { fake = true; window.removeEventListener('pointerup', setupAnalyser); return; }
+    setting = true;
     try {
-      ctx = new AC();
-      const node = ctx.createMediaElementSource(audio);
-      analyser = ctx.createAnalyser();
-      analyser.fftSize = 128;
-      analyser.smoothingTimeConstant = 0.8;
-      node.connect(analyser);
-      analyser.connect(ctx.destination);
-      freq = new Uint8Array(analyser.frequencyBinCount);
-    } catch { fake = true; ctx = null; analyser = null; }
+      const c = new AC();
+      if (c.state !== 'running') {
+        try { await Promise.race([c.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* still asleep */ }
+      }
+      if (c.state !== 'running') { try { c.close(); } catch { /* ignore */ } return; }
+      const node = c.createMediaElementSource(audio);
+      const an = c.createAnalyser();
+      an.fftSize = 128;
+      an.smoothingTimeConstant = 0.8;
+      node.connect(an);
+      an.connect(c.destination);
+      freq = new Uint8Array(an.frequencyBinCount);
+      analyser = an;
+      ctx = c;
+      window.removeEventListener('pointerup', setupAnalyser);
+    } catch { fake = true; ctx = null; analyser = null; window.removeEventListener('pointerup', setupAnalyser); }
+    finally { setting = false; }
   };
+  window.addEventListener('pointerup', setupAnalyser, { passive: true });
   const rest = () => bars.forEach((b) => { b.style.transform = 'scaleY(.08)'; });
   rest();
 
@@ -163,7 +180,7 @@ function audioStage({ src, thumb, duration, title = '', scene = null, bgUrl = ''
     }
     raf = requestAnimationFrame(frame);
   };
-  audio.addEventListener('play', () => { setIcon(true); if (!raf) raf = requestAnimationFrame(frame); });
+  audio.addEventListener('play', () => { setIcon(true); setupAnalyser(); if (!raf) raf = requestAnimationFrame(frame); });
   const stopped = () => { setIcon(false); rest(); if (useScene) { levels.fill(0.03); drawNow(); } };
   audio.addEventListener('pause', stopped);
   audio.addEventListener('ended', stopped);
