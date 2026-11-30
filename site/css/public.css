@@ -244,8 +244,13 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.6); }
 
 /* ---- Part 1 of the suggestions plan: replay button, YouTube link, history lists ---- */
 .player-slot { position: relative; }
-.replay { position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1.3rem; border-radius: 999px; border: 1px solid rgba(255,255,255,.7); background: rgba(20,18,26,.78); color: #fff; font: inherit; font-weight: 600; cursor: pointer; z-index: 3; }
-.replay .ico { width: 20px; height: 20px; fill: currentColor; }
+.endscreen { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; padding: 0 .8rem; background: rgba(10,8,16,.55); pointer-events: none; }
+.endscreen > * { pointer-events: auto; }
+.endrow { display: flex; align-items: center; gap: .7rem; width: 100%; min-width: 0; }
+.replay { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.7); background: rgba(20,18,26,.78); color: #fff; cursor: pointer; }
+.replay:hover, .replay:focus-visible { border-color: #fff; background: rgba(20,18,26,.95); }
+.replay svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.endnote { margin: 0; font-size: .85rem; color: #fff; opacity: .85; text-align: center; }
 .yt-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: .7rem 0 0; padding: .4rem 1.2rem; border: 1px solid var(--line); border-radius: 999px; color: var(--text); text-decoration: none; font-size: .92rem; }
 .yt-link:hover, .yt-link:focus-visible { border-color: var(--accent); color: var(--accent); }
 .hist { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
@@ -266,7 +271,7 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.6); }
 .contcard .ct { font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contcard .cbar { display: block; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .contcard .cbar i { display: block; height: 100%; background: var(--accent); }
-.endcard { position: absolute; left: .6rem; right: .6rem; bottom: .6rem; z-index: 3; display: flex; align-items: center; gap: .7rem; padding: .5rem .7rem; border-radius: 12px; background: rgba(20,18,26,.82); color: #fff; text-decoration: none; }
+.endcard { flex: 1; min-width: 0; display: flex; align-items: center; gap: .7rem; padding: .5rem .7rem; border-radius: 12px; background: rgba(20,18,26,.82); color: #fff; text-decoration: none; }
 .endcard img, .endcard .ph { width: 64px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; flex: none; background: rgba(255,255,255,.15); }
 .endcard .lbl { display: block; font-size: .75rem; opacity: .8; }
 .endcard .nm { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
