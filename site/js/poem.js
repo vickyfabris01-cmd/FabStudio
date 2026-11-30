@@ -19,6 +19,7 @@ const ICON = {
   send: svg('<path d="M10 14l11 -11"/><path d="M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5"/>'),
   download: svg('<path d="M12 4v11"/><path d="M7.5 11l4.5 4.5l4.5 -4.5"/><path d="M5 19h14"/>'),
   play: svg('<path d="M8 5v14l11 -7z"/>', 'solid'),
+  replay: svg('<path d="M19.95 11a8 8 0 1 0 -.5 4"/><path d="M20 5v6h-6"/>', 'stroke'),
   pause: svg('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', 'solid'),
 };
 const icon = (name) => { const s = h('span', { class: 'ico' }); s.innerHTML = ICON[name]; return s; };
@@ -235,25 +236,41 @@ async function main() {
 
     const wire = (m) => {
       tracker.attach(m, cur?.mode);
-      // At the end, a replay button sits over the player. It goes away as soon as playback starts again.
-      let again = null;
-      let nextCard = null;
-      const clearAgain = () => { again?.remove(); again = null; nextCard?.remove(); nextCard = null; };
+      // At the end, an overlay sits over the player: a replay icon on the left with the up-next card beside it, and a
+      // "Next in 5s" line under them. If nobody taps either, the up-next item opens by itself when the countdown ends.
+      // The overlay goes away as soon as playback starts again or the viewer seeks.
+      const AUTO_SECS = 5;
+      let end = null;
+      let countdown = null;
+      const clearAgain = () => { clearInterval(countdown); countdown = null; end?.remove(); end = null; };
       m.addEventListener('ended', () => {
         clearAgain();
-        again = h('button', { class: 'replay', type: 'button', 'aria-label': 'Replay' }, 'Replay');
-        again.innerHTML = ICON.play + '<span>Replay</span>';
+        const again = h('button', { class: 'replay', type: 'button', 'aria-label': 'Replay' });
+        again.innerHTML = ICON.replay;
         again.onclick = () => { clearAgain(); try { m.currentTime = 0; } catch { /* starts from the top anyway */ } m.play().catch(() => {}); };
-        slot.append(again);
+        const row = h('div', { class: 'endrow' }, again);
+        end = h('div', { class: 'endscreen' }, row);
         // The next most relevant item, on the same screen: replay, or play this one.
         if (relatedFirst) {
-          const nt = data.mediaUrl(relatedFirst.public_thumb_key);
-          nextCard = h('a', { class: 'endcard', href: `/poem/?id=${relatedFirst.id}`, onclick: () => rememberTap('end', relatedFirst.id) },
+          const next = relatedFirst;
+          const nt = data.mediaUrl(next.public_thumb_key);
+          row.append(h('a', { class: 'endcard', href: `/poem/?id=${next.id}`, onclick: () => rememberTap('end', next.id) },
             nt ? h('img', { src: nt, alt: '' }) : h('div', { class: 'ph' }),
-            h('span', { class: 'txt' }, h('span', { class: 'lbl' }, 'Up next'), h('span', { class: 'nm' }, relatedFirst.title || 'Untitled')));
-          slot.append(nextCard);
-          data.logImpressions('end', [relatedFirst.id], [1]);
+            h('span', { class: 'txt' }, h('span', { class: 'lbl' }, 'Up next'), h('span', { class: 'nm' }, next.title || 'Untitled'))));
+          const note = h('p', { class: 'endnote', 'aria-live': 'polite' });
+          end.append(note);
+          let left = AUTO_SECS;
+          note.textContent = `Next in ${left}s`;
+          countdown = setInterval(() => {
+            left -= 1;
+            if (left > 0) { note.textContent = `Next in ${left}s`; return; }
+            clearInterval(countdown); countdown = null;
+            rememberTap('end', next.id);
+            location.href = `/poem/?id=${next.id}`;
+          }, 1000);
+          data.logImpressions('end', [next.id], [1]);
         }
+        slot.append(end);
       });
       m.addEventListener('play', clearAgain);
       m.addEventListener('seeking', clearAgain);
