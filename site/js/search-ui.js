@@ -17,7 +17,7 @@ export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fal
   const clear = h('button', { class: 'sclear', type: 'button', hidden: true, 'aria-label': 'Clear search' }, '\u00d7');
   const hist = h('div', { class: 'shist', hidden: true });
   const status = h('p', { class: 'sstatus', role: 'status', hidden: true });
-  box.replaceChildren(h('div', { class: 'sfield' }, input, clear), hist, status);
+  box.replaceChildren(h('div', { class: 'sfield' }, input, clear, hist), status);   // the history drops down right under the field
 
   let index = null;
   let loading = null;
