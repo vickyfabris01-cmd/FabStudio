@@ -1,7 +1,8 @@
 // Fabris Poet home page: an invitation hero, a filter, and the published items as 16:9 cards.
 //  - Hero: a background picture that changes every day (up to 7, uploaded in the Studio), what the site offers, and the
 //    live (now or next) when there is one. People without an account also see one quiet line inviting them to join.
-//  - Filter: (when both exist) All formats / Audio / Video.
+//  - Search: replaces the old format chips. It filters as the viewer types (title, tags, aliases, audio/video/short/long/new),
+//    understands phrases like "evening calm Luo spoken word", and orders matches with the viewer's own score.
 //  - Order: ranked for each viewer by the database (new and matching their taste first). A visitor sees New, then most liked.
 //    A Continue row above lists what a signed-in viewer left part-way.
 //  - Cards: exactly 16:9. They show at a glance whether it is audio or video, how long it is, and read-only counts.
@@ -10,6 +11,7 @@ import { h } from '../shared/dom.js';
 import { initAuth, mountAccountChip, isMember, onAuth } from './auth-ui.js';
 import { listItems, listHero, mediaUrl, friendly, nextLive, feedRanked, continueRows } from './data.js';
 import { mixRanked, rememberTap, watchImpressions } from './suggest.js';
+import { mountSearch } from './search-ui.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const ic = (inner, fill) => {
@@ -31,19 +33,20 @@ const ICONS = {
 const clock = (s) => { s = Math.round(Number(s) || 0); if (!s) return ''; const m = Math.floor(s / 60); const r = s % 60; return `${m}:${String(r).padStart(2, '0')}`; };
 const isVideo = (it) => it.kind === 'video' || /^video\//.test(it.mime || '');
 
-function card(it, rank) {
+function card(it, rank, surface = 'feed', why = null) {
   const video = isVideo(it);
   const title = it.title || 'Untitled';
   const thumb = it.public_thumb_key ? mediaUrl(it.public_thumb_key) : '';
   // A drawn title card already shows the title; a picture of your own gets the title added.
   const showTitle = it.thumb_kind !== 'title' && it.thumb_kind !== 'scene';
   const len = clock(it.duration);
-  return h('a', { class: 'pcard ' + (video ? 'is-video' : 'is-audio'), href: `/poem/?id=${it.id}`, 'data-item': it.id, 'data-rank': String(rank), onclick: () => rememberTap('feed', it.id), 'aria-label': `${title}. ${video ? 'Video' : 'Audio'}${len ? ', ' + len : ''}` },
+  return h('a', { class: 'pcard ' + (video ? 'is-video' : 'is-audio'), href: `/poem/?id=${it.id}`, 'data-item': it.id, 'data-rank': String(rank), onclick: () => rememberTap(surface, it.id), 'aria-label': `${title}. ${video ? 'Video' : 'Audio'}${len ? ', ' + len : ''}` },
     thumb ? h('img', { class: 'pc-img', src: thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'pc-img ph' }),
     h('span', { class: 'pc-type' }, ic(video ? ICONS.video : ICONS.audio), video ? 'Video' : 'Audio', len ? h('span', { class: 'pc-len' }, ` · ${len}`) : null),
     video ? h('span', { class: 'pc-play', 'aria-hidden': 'true' }, ic(ICONS.play, true)) : null,
     h('div', { class: 'pc-bar' },
       showTitle ? h('div', { class: 'pc-title' }, title) : null,
+      why && why.length ? h('div', { class: 'pc-why' }, why.join(' \u00b7 ')) : null,
       h('div', { class: 'pc-stats' },
         h('span', { title: 'Views' }, ic(ICONS.eye), String(it.n_views ?? 0)),
         h('span', { title: 'Likes' }, ic(ICONS.like), String(it.n_like ?? 0)),
@@ -103,21 +106,6 @@ async function buildContinue() {
   box.hidden = false;
 }
 
-function buildFilters(items, onChange) {
-  const box = document.getElementById('filters');
-  const state = { fmt: 'all' };
-  const hasVideo = items.some(isVideo); const hasAudio = items.some((i) => !isVideo(i));
-  const fmts = hasVideo && hasAudio ? [['all', 'All formats'], ['audio', 'Audio'], ['video', 'Video']] : [];
-  if (!fmts.length) return state;
-  const chip = (k, label) => h('button', { class: 'fchip', type: 'button', 'aria-pressed': String(state.fmt === k), onclick: () => { state.fmt = k; paint(); onChange(); } }, label);
-  function paint() {
-    box.replaceChildren(h('div', { class: 'frow fmt' }, ...fmts.map(([k, l]) => chip(k, l))));
-    box.hidden = false;
-  }
-  paint();
-  return state;
-}
-
 async function main() {
   mountAccountChip(document.getElementById('account'));
   initAuth();
@@ -135,13 +123,16 @@ async function main() {
     }
     let stopWatching = null;
     const draw = () => {
-      const rows = items.filter((it) => f.fmt === 'all' || (f.fmt === 'video' ? isVideo(it) : !isVideo(it)));
-      grid.replaceChildren(...(rows.length ? rows.map((it, i) => card(it, i + 1)) : [h('p', { class: 'empty' }, items.length ? 'Nothing here yet.' : 'The first poem is on its way.')]));
+      grid.replaceChildren(...(items.length ? items.map((it, i) => card(it, i + 1)) : [h('p', { class: 'empty' }, 'The first poem is on its way.')]));
       if (stopWatching) stopWatching();
       stopWatching = watchImpressions(grid, 'feed');
     };
-    const f = buildFilters(items, draw);
     draw();
+    // The viewer's own score for each item (0 to 1): the ranking above for a signed-in viewer, otherwise how liked and viewed it is.
+    const scores = new Map();
+    if (ranked && ranked.length) { const mx = Math.max(...ranked.map((r) => r.score), 1e-9); for (const r of ranked) scores.set(r.item_id, Math.max(r.score, 0) / mx); }
+    else { const pop = (it) => (it.n_like || 0) * 2 + (it.n_views || 0); const mx = Math.max(...items.map(pop), 1); for (const it of items) scores.set(it.id, pop(it) / mx); }
+    mountSearch({ box: document.getElementById('search'), grid, items, scoreOf: (id) => scores.get(id) || 0, showFeed: draw, makeCard: card, fallback: () => items.slice(0, 6) });
   } catch (e) {
     grid.replaceChildren(h('p', { class: 'empty' }, 'Could not load poems. ' + friendly(e)));
   }

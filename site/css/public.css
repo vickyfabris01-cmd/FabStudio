@@ -271,3 +271,20 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.6); }
 .endcard .lbl { display: block; font-size: .75rem; opacity: .8; }
 .endcard .nm { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .endcard .txt { min-width: 0; }
+
+/* ---- Part 3 of the suggestions plan: search ---- */
+.searchbar { position: relative; margin: 0 0 1.1rem; }
+.sfield { position: relative; }
+.sq { width: 100%; min-height: 48px; padding: .6rem 2.8rem .6rem 1rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface, transparent); color: var(--text); font: inherit; font-size: 1rem; }
+.sq::-webkit-search-cancel-button { display: none; }
+.sq:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sclear { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.shist { position: absolute; left: 0; right: 0; top: calc(100% + .3rem); z-index: 20; display: grid; padding: .35rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 28px rgba(0,0,0,.16); }
+.shrow { display: flex; align-items: center; }
+.shq { flex: 1; min-width: 0; text-align: left; padding: .6rem .7rem; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 8px; }
+.shq:hover, .shq:focus-visible { background: var(--line); }
+.shx { width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 1.2rem; cursor: pointer; border-radius: 50%; }
+.shclear { margin: .2rem .4rem .1rem; padding: .5rem; border: 0; background: none; color: var(--muted); font: inherit; font-size: .88rem; text-align: left; cursor: pointer; }
+.sstatus { margin: .5rem .3rem 0; color: var(--muted); font-size: .88rem; }
+.sfall { grid-column: 1 / -1; font-size: 1rem; margin: 1rem 0 0; }
+.pc-why { font-size: .75rem; opacity: .85; margin-top: .15rem; }

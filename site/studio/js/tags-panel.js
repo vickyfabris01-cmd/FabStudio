@@ -4,7 +4,7 @@
 // Deleting a tag that is in use lists the items that rely on it. Each row has an x to take the tag off that item; an item
 // whose only tag this is asks for a replacement tag instead, so no item is ever left without a tag.
 import { h, toast, openModal } from './ui.js';
-import { loadCatalog, addTag, renameTag, deleteTag, tagUsage, detachTag, itemTagIds, setItemTags } from './tags.js';
+import { loadCatalog, addTag, renameTag, deleteTag, tagUsage, detachTag, itemTagIds, setItemTags, addAlias, removeAlias } from './tags.js';
 
 const CSS = `
 .tg-type{margin:.9rem 0 0}
@@ -23,6 +23,8 @@ const CSS = `
 .tg-picks select{width:100%}
 .tg-use{max-height:46dvh;overflow:auto}
 .tg-use .tg-row{flex-wrap:wrap}
+.tg-sub{list-style:none;margin:0 0 .4rem 1rem;padding:.4rem .6rem;border-left:2px solid var(--line)}
+.tg-sub .tg-chips{margin:0 0 .4rem}
 `;
 const style = document.createElement('style');
 style.textContent = CSS;
@@ -47,7 +49,7 @@ export function tagsSettingsPanel() {
       };
       add.onclick = go;
       input.onkeydown = (e) => { if (e.key === 'Enter') go(); };
-      const rows = [...type.tags].sort(byName).map((tag) => tagRow(tag, cat, paint));
+      const rows = [...type.tags].sort(byName).flatMap((tag) => [tagRow(tag, cat, paint)].flat());
       return h('div', { class: 'tg-type' }, h('h4', {}, type.name),
         rows.length ? h('ul', { class: 'tg-list' }, rows) : h('p', { class: 'muted small' }, 'No tags yet.'),
         h('div', { class: 'tg-add' }, input, add));
@@ -62,6 +64,28 @@ export function tagsSettingsPanel() {
   };
   paint();
   return box;
+}
+
+let openWords = null;   // the tag whose words are being edited (stays open while the list repaints)
+
+// The other words for a tag, as chips with an x, and a box to add one. The search understands them.
+function wordsEditor(tag, cat, repaint) {
+  const chips = (tag.aliases || []).map((a) => h('span', { class: 'tg-chip' }, a.alias,
+    h('button', { type: 'button', 'aria-label': `Remove ${a.alias}`, onclick: async () => {
+      try { await removeAlias(a.id); await repaint(); } catch (e) { toast(e.message || String(e)); }
+    } }, '\u00d7')));
+  const input = h('input', { type: 'text', maxlength: 40, placeholder: `Another word for ${tag.name}`, 'aria-label': `Another word for ${tag.name}` });
+  const add = h('button', { class: 'btn small', type: 'button' }, 'Add');
+  const go = async () => {
+    add.disabled = true;
+    try { await addAlias(tag.id, input.value, cat); await repaint(); }
+    catch (e) { toast(e.message || String(e)); add.disabled = false; }
+  };
+  add.onclick = go;
+  input.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  return h('li', { class: 'tg-sub' },
+    chips.length ? h('div', { class: 'tg-chips' }, chips) : h('p', { class: 'muted small' }, 'No other words yet. Add words people might type for this tag, such as evening for Night.'),
+    h('div', { class: 'tg-add' }, input, add));
 }
 
 function tagRow(tag, cat, repaint) {
@@ -95,7 +119,11 @@ function tagRow(tag, cat, repaint) {
     } catch (e) { toast(e.message || String(e)); }
     del.disabled = false;
   };
-  row.append(rename, del);
+  const n = (tag.aliases || []).length;
+  const words = h('button', { class: 'btn small', type: 'button', 'aria-expanded': String(openWords === tag.id) }, n ? `Words (${n})` : 'Words');
+  words.onclick = () => { openWords = openWords === tag.id ? null : tag.id; repaint(); };
+  row.append(words, rename, del);
+  if (openWords === tag.id) return [row, wordsEditor(tag, cat, repaint)];
   return row;
 }
 

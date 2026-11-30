@@ -3,6 +3,7 @@
 // people get in each item. Everything here is an aggregate; no viewer is ever shown.
 import { sb } from '../../shared/supabase.js';
 import { h, toast } from './ui.js';
+import { addAlias, loadCatalog } from './tags.js';
 
 const FIELDS = [
   ['window', 'Plays that shape a viewer\u2019s taste', 3, 30, 1, 'The latest plays counted for each viewer. Fewer reacts faster.'],
@@ -45,6 +46,28 @@ export function suggestPanel() {
       };
 
       const o = ov.data || {};
+      // What people searched (migration 016). No identities exist in it. Missing before that migration: the section just hides.
+      const sr = await sb.rpc('search_overview');
+      const so = sr.error ? null : sr.data || {};
+      const cat = so ? await loadCatalog() : null;
+      const termList = (rows, empty) => rows && rows.length
+        ? h('ul', { class: 'list' }, rows.map((r) => h('li', {}, `\u201c${r.term}\u201d \u00b7 ${r.n} time${r.n === 1 ? '' : 's'}`)))
+        : h('p', { class: 'muted small' }, empty);
+      const suggest = so && so.suggestions && so.suggestions.length
+        ? h('ul', { class: 'list' }, so.suggestions.map((sg) => h('li', { class: 'stack' },
+            h('span', {}, `\u201c${sg.term}\u201d \u00b7 ${sg.n} time${sg.n === 1 ? '' : 's'}, then they opened items tagged:`),
+            h('div', { class: 'row' }, (sg.tags || []).map((t) => h('button', { class: 'btn small', type: 'button', onclick: async (e) => {
+              e.currentTarget.disabled = true;
+              try { await addAlias(t.id, sg.term, cat); toast(`\u201c${sg.term}\u201d now means ${t.name}.`); await paint(); }
+              catch (err) { toast(err.message || String(err)); e.currentTarget.disabled = false; }
+            } }, `Add as ${t.name}`)))))
+          )
+        : h('p', { class: 'muted small' }, 'No suggestions yet. They appear when people search words nobody has named and then open an item.');
+      const searchSection = so ? [
+        h('h4', {}, 'Searched, nothing found'), termList(so.none, 'None yet.'),
+        h('h4', {}, 'Searched, only part found'), termList(so.partial, 'None yet.'),
+        h('h4', {}, 'Suggested words (aliases)'), suggest,
+      ] : [];
       const groups = (o.groups || []).length
         ? h('ul', { class: 'list' }, o.groups.map((g) => h('li', {}, `Group ${g.id}: ${g.size} viewer${g.size === 1 ? '' : 's'}${g.tags?.length ? ' \u00b7 ' + g.tags.join(', ') : ''}`)))
         : h('p', { class: 'muted small' }, 'No groups yet. They appear once viewers have played a few items.');
@@ -60,7 +83,8 @@ export function suggestPanel() {
         ...inputs.map((x) => x.row), h('div', { class: 'row' }, save, rebuild),
         h('h4', {}, 'Taste groups'), o.built_at ? h('p', { class: 'muted small' }, `Last built ${new Date(o.built_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`) : null, groups,
         h('h4', {}, 'Where suggestions are tapped'), surfaces,
-        h('h4', {}, 'How items are played'), items);
+        h('h4', {}, 'How items are played'), items,
+        ...searchSection);
     } catch (e) {
       const missing = /suggest_overview|suggest_settings|schema cache|does not exist/i.test(String(e?.message || e));
       box.replaceChildren(h('h3', {}, 'Suggestions'), h('p', { class: 'muted small' }, missing ? 'Not set up yet. Run migration 015 in Supabase, then come back.' : 'Could not load: ' + (e?.message || e)));

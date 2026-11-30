@@ -14,16 +14,21 @@ const within = (promise, ms = 8000) => Promise.race([promise, new Promise((_, re
 export async function loadCatalog() {
   if (navigator.onLine) {
     try {
-      const [types, tags] = await within(Promise.all([
+      const [types, tags, aliases] = await within(Promise.all([
         sb.from('tag_types').select('id,name,sort').order('sort'),
         sb.from('tags').select('id,type_id,name,system_key').order('name'),
+        sb.from('tag_aliases').select('id,tag_id,alias').order('alias'),      // before migration 016 this just comes back empty
       ]));
       if (types.error) throw types.error;
       if (tags.error) throw tags.error;
+      const al = aliases.error ? [] : aliases.data;
       const cat = {
         types: types.data.map((t) => ({
           id: t.id, name: t.name,
-          tags: tags.data.filter((x) => x.type_id === t.id).map((x) => ({ id: x.id, name: x.name, system: !!x.system_key })),
+          tags: tags.data.filter((x) => x.type_id === t.id).map((x) => ({
+            id: x.id, name: x.name, system: !!x.system_key,
+            aliases: al.filter((a) => a.tag_id === x.id).map((a) => ({ id: a.id, alias: a.alias })),
+          })),
         })),
       };
       await db.meta.put({ key: CATALOG, value: cat });
@@ -52,6 +57,19 @@ export async function renameTag(id, name) {
   if (!n) throw new Error('Type a name for the tag.');
   if (n.length > 40) throw new Error('Use 40 characters or fewer.');
   fail(await sb.from('tags').update({ name: n }).eq('id', id));
+}
+
+/* ---------- aliases: other words for a tag ("evening" for Night). The search understands them. ---------- */
+export async function addAlias(tagId, alias, cat = null) {
+  const a = clean(alias).toLowerCase();
+  if (!a) throw new Error('Type the word.');
+  if (a.length > 40) throw new Error('Use 40 characters or fewer.');
+  if (cat && cat.types.some((t) => t.tags.some((x) => x.name.toLowerCase() === a))) throw new Error('That word is already the name of a tag.');
+  const r = await sb.from('tag_aliases').insert({ tag_id: tagId, alias: a });
+  if (r.error) throw new Error(/duplicate key|unique/i.test(r.error.message) ? 'Another tag already uses that word.' : /relation .* does not exist|schema cache/i.test(r.error.message) ? 'Run migration 016 in Supabase first.' : r.error.message);
+}
+export async function removeAlias(id) {
+  fail(await sb.from('tag_aliases').delete().eq('id', id));
 }
 
 /* ---------- where a tag is used ---------- */

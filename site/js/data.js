@@ -102,3 +102,33 @@ export function logImpressions(surface, ids, ranks) {
 export function logTap(surface, id) {
   try { sbp.rpc('log_tap', { p_surface: surface, p_item: id }).then(() => {}, () => {}); } catch { /* best effort */ }
 }
+
+// ---- smart search (migration 016)
+// The tags, their types, the aliases and which item has which tag, for the search that runs in the browser. Tags that cannot
+// be read (before the migrations) simply give an empty catalogue: search then works on titles and descriptions only.
+async function pageAll(build) {
+  const out = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const rows = await must(build().range(from, from + 999));
+    out.push(...rows);
+    if (rows.length < 1000) break;
+  }
+  return out;
+}
+export async function searchCatalog() {
+  try {
+    const [types, tags, aliases, itemTags] = await Promise.all([
+      must(sbp.from('tag_types').select('id,name')),
+      must(sbp.from('tags').select('id,name,type_id,system_key')),
+      must(sbp.from('tag_aliases').select('tag_id,alias')).catch(() => []),
+      pageAll(() => sbp.from('item_tags').select('item_id,tag_id')),
+    ]);
+    const typeName = new Map(types.map((t) => [t.id, t.name]));
+    return { tags: tags.map((t) => ({ id: t.id, name: t.name, type: typeName.get(t.type_id) || '' })), aliases, itemTags };
+  } catch { return { tags: [], aliases: [], itemTags: [] }; }
+}
+export const mySearches = async (limit = 8) => { try { return await must(sbp.rpc('my_searches', { p_limit: limit })); } catch { return []; } };
+export const saveSearch = (q) => { try { sbp.rpc('save_search', { p_query: q }).then(() => {}, () => {}); } catch { /* best effort */ } };
+export const deleteSearch = (q) => must(sbp.rpc('delete_search', { p_query: q }));
+export const clearSearches = () => must(sbp.rpc('clear_searches'));
+export const logSearch = (q, bucket, item = null) => { try { sbp.rpc('log_search', { p_query: q, p_bucket: bucket, p_item: item }).then(() => {}, () => {}); } catch { /* best effort */ } };
