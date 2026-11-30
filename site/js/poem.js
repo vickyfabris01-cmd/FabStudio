@@ -237,9 +237,9 @@ async function main() {
     const wire = (m) => {
       tracker.attach(m, cur?.mode);
       // At the end, an overlay sits over the player: a replay icon on the left with the up-next card beside it, and a
-      // "Next in 5s" line under them. If nobody taps either, the up-next item opens by itself when the countdown ends.
+      // "Next in 10s" line under them. If nobody taps either, the up-next item opens by itself when the countdown ends.
       // The overlay goes away as soon as playback starts again or the viewer seeks.
-      const AUTO_SECS = 5;
+      const AUTO_SECS = 10;
       let end = null;
       let countdown = null;
       const clearAgain = () => { clearInterval(countdown); countdown = null; end?.remove(); end = null; };

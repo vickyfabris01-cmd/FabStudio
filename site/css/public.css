@@ -22,6 +22,10 @@ p { margin: .5rem 0; }
 .top { display: flex; align-items: center; justify-content: space-between; padding: .8rem 1.1rem; border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; align-items: center; gap: .55rem; font-family: var(--serif); font-size: 1.3rem; color: var(--text); text-decoration: none; }
 .brand-mark { height: 34px; width: auto; display: block; }
+.top-actions { display: flex; align-items: center; gap: .5rem; }
+.iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; color: var(--text); text-decoration: none; }
+.iconbtn:hover, .iconbtn:focus-visible { border-color: var(--accent); color: var(--accent); }
+.iconbtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .chip { font: inherit; font-size: .9rem; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: .3rem .9rem; min-height: 40px; }
 .wrap { max-width: 720px; margin: 0 auto; padding: 1rem 1.1rem 4rem; }
 .hero { padding: 2.2rem 0 1rem; }
@@ -286,6 +290,7 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.6); }
 .sclear { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: pointer; }
 .shist[hidden] { display: none; }
 .shist { position: absolute; left: 0; right: 0; top: calc(100% + .3rem); z-index: 20; display: grid; padding: .35rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 28px rgba(0,0,0,.16); }
+.shist.inline { position: static; margin-top: .5rem; padding: 0; border: 0; background: transparent; box-shadow: none; }
 .shrow { display: flex; align-items: center; }
 .shq { flex: 1; min-width: 0; text-align: left; padding: .6rem .7rem; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 8px; }
 .shq:hover, .shq:focus-visible { background: var(--line); }

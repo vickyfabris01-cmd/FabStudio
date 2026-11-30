@@ -1,4 +1,4 @@
-// The search box on the home page: it filters as the viewer types and replaces the old format chips.
+// The search box on the search page: it filters as the viewer types.
 // History (signed-in viewers) and Fabris's not-found log do not depend on pressing Search, because almost nobody does with
 // search-as-you-type. A query is "settled" once it has been idle for about 1.5 seconds (3 or more letters). The latest
 // settled query is committed ONCE when the viewer leaves it: clears the box, taps a result, taps away, or closes the page.
@@ -10,14 +10,15 @@ import { watchImpressions } from './suggest.js';
 
 const SETTLE_MS = 1500;
 
-// items: all published items. scoreOf(id): 0..1. showFeed(): draws the ranked grid again. makeCard(item, rank, surface, why).
+// inline: true (the search page) shows the history as a list under the box whenever the box is empty, and focuses the box.
+// Without it, the history drops down when the box is focused. items: all published items. scoreOf(id): 0..1. showFeed(): draws the ranked grid again. makeCard(item, rank, surface, why).
 // fallback(): a few ranked items to offer when nothing matches.
-export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fallback }) {
+export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fallback, inline = false }) {
   const input = h('input', { type: 'search', class: 'sq', placeholder: 'Search a title or tags, e.g. calm night Luo', autocomplete: 'off', autocapitalize: 'none', enterkeyhint: 'search', 'aria-label': 'Search' });
   const clear = h('button', { class: 'sclear', type: 'button', hidden: true, 'aria-label': 'Clear search' }, '\u00d7');
-  const hist = h('div', { class: 'shist', hidden: true });
+  const hist = h('div', { class: 'shist' + (inline ? ' inline' : ''), hidden: true });
   const status = h('p', { class: 'sstatus', role: 'status', hidden: true });
-  box.replaceChildren(h('div', { class: 'sfield' }, input, clear, hist), status);   // the history drops down right under the field
+  box.replaceChildren(h('div', { class: 'sfield' }, input, clear, inline ? null : hist), ...(inline ? [hist] : []), status);   // the history sits right under the field
 
   let index = null;
   let loading = null;
@@ -78,6 +79,7 @@ export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fal
     if (norm(raw).length < 2) {
       if (last) { commit(); reset(); showFeed(); }
       else if (!raw) { showFeed(); }
+      if (inline && !raw) showHistory();
       return;
     }
     await ensureIndex();
@@ -85,15 +87,15 @@ export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fal
     run(raw);
   }
 
-  function endSearch() { input.value = ''; clear.hidden = true; if (last) commit(); reset(); showFeed(); }
+  function endSearch() { input.value = ''; clear.hidden = true; if (last) commit(); reset(); showFeed(); if (inline) showHistory(); }
 
   /* history: only for signed-in viewers, shown when the box is focused and empty */
   async function showHistory() {
     if (!isMember() || input.value) return;
     const rows = await data.mySearches(8);
-    if (!rows.length || input.value || document.activeElement !== input) return;
+    if (!rows.length || input.value || (!inline && document.activeElement !== input)) { if (inline) hideHistory(); return; }
     const clearAll = h('button', { class: 'shclear', type: 'button' }, 'Clear history');
-    clearAll.onclick = async () => { try { await data.clearSearches(); } catch { /* shown again next time */ } hideHistory(); };
+    clearAll.onclick = async () => { try { await data.clearSearches(); } catch { /* shown again next time */ } hideHistory(); if (inline) input.focus(); };
     hist.replaceChildren(...rows.map((r) => {
       const row = h('div', { class: 'shrow' },
         h('button', { class: 'shq', type: 'button', onclick: () => { input.value = r.query; hideHistory(); onInput(); input.focus(); } }, r.query),
@@ -109,7 +111,7 @@ export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fal
 
   input.addEventListener('input', onInput);
   input.addEventListener('focus', () => { clearTimeout(hideTimer); showHistory(); });
-  input.addEventListener('blur', () => { clearTimeout(hideTimer); hideTimer = setTimeout(hideHistory, 120); commit(); });
+  input.addEventListener('blur', () => { clearTimeout(hideTimer); if (!inline) hideTimer = setTimeout(hideHistory, 120); commit(); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); commit(); input.blur(); }
     if (e.key === 'Escape') endSearch();
@@ -122,4 +124,5 @@ export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fal
   }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) commit(); });
   window.addEventListener('pagehide', () => commit());
+  if (inline) { showHistory(); input.focus(); }
 }

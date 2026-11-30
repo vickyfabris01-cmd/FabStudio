@@ -16,7 +16,10 @@
 <body>
   <header class="top">
     <a class="brand" href="/"><img class="brand-mark" src="/img/fabris-poet-mark.png" alt="" width="34" height="34"><span>Fabris Poet</span></a>
-    <button id="account" class="chip" type="button">Sign in</button>
+    <div class="top-actions">
+      <a class="iconbtn" href="/search/" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5 -3.5"/></svg></a>
+      <button id="account" class="chip" type="button">Sign in</button>
+    </div>
   </header>
   <main class="wrap wide">
     <section id="hero" class="hero-card">
@@ -26,8 +29,7 @@
         <p>Listen, react, and watch live performances.</p>
       </div>
     </section>
-    <section id="continue" class="controw" hidden><h2>Continue</h2><div class="contlist"></div></section>
-    <div id="search" class="searchbar"></div>
+    <section id="history" class="controw" hidden><h2>History</h2><div class="contlist"></div></section>
     <div id="grid" class="pgrid"><p class="empty">Loading…</p></div>
   </main>
   <footer class="foot"><span>FabisPot</span><a href="/policies/">Rights and policies</a></footer>
