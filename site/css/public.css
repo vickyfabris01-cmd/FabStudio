@@ -300,3 +300,59 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.6); }
 .sstatus { margin: .5rem .3rem 0; color: var(--muted); font-size: .88rem; }
 .sfall { grid-column: 1 / -1; font-size: 1rem; margin: 1rem 0 0; }
 .pc-why { font-size: .75rem; opacity: .85; margin-top: .15rem; }
+
+/* ---------- account avatar and menu (header) ---------- */
+.top-actions { position: relative; }
+.avbtn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; cursor: pointer; }
+.avbtn:hover, .avbtn:focus-visible, .avbtn[aria-expanded="true"] { border-color: var(--accent); }
+.av { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: #2a3b36; color: var(--accent); font-family: var(--serif); font-size: 1rem; line-height: 1; flex: none; }
+.av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.av.lg { width: 40px; height: 40px; font-size: 1.15rem; }
+.av.xl { width: 84px; height: 84px; font-size: 2rem; }
+.acct-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 220px; max-width: calc(100vw - 2rem); padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.acct-who { display: flex; align-items: center; gap: .65rem; padding: .55rem .6rem .7rem; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.acct-id { display: grid; min-width: 0; }
+.acct-id b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-id span { font-size: .78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-item { display: flex; align-items: center; width: 100%; box-sizing: border-box; min-height: 38px; padding: .4rem .7rem; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: .92rem; text-align: left; text-decoration: none; cursor: pointer; }
+.acct-item:hover, .acct-item:focus-visible { background: var(--line); }
+.acct-item.out { color: var(--danger); }
+
+/* ---------- profile page ---------- */
+.pf-head { position: relative; display: flex; flex-direction: column; align-items: center; gap: .55rem; padding: 1.4rem 0 .4rem; text-align: center; }
+.pf-avbtn { position: relative; width: 84px; height: 84px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.pf-pen { position: absolute; right: -2px; bottom: -2px; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); color: var(--text); }
+.pf-pen svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pf-photomenu { left: 50%; right: auto; transform: translateX(-50%); top: 7.4rem; min-width: 190px; }
+.pf-nameform { display: flex; align-items: center; justify-content: center; gap: .6rem; margin: 0 !important; width: 100%; }
+.pf-nameform input { width: min(240px, 62%); background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--text); font-family: var(--serif); font-size: 1.4rem; text-align: center; padding: .25rem 0; min-height: 40px; }
+.pf-nameform input:focus { outline: none; border-bottom-color: var(--accent); }
+.pf-head p { margin: 0; }
+.pf-pill { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 1rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: .85rem; cursor: pointer; }
+.pf-pill.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.pf-pill:disabled { opacity: .5; }
+.pf-pill[hidden] { display: none; }
+.pf-sec { margin-top: 1.5rem; }
+.pf-sechead { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: .6rem; }
+.pf-sechead h2 { font-size: 1.05rem; margin: 0; }
+.pf-h { position: relative; flex: none; }
+.pf-h .contcard { width: 168px; }
+.pf-h .cm { font-size: .75rem; color: var(--muted); }
+.pf-hx { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: rgba(20,18,26,.72); color: #fff; font-size: 1rem; line-height: 1; cursor: pointer; }
+.pf-seg { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.pf-seg button { min-height: 30px; padding: 0 .9rem; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: .85rem; cursor: pointer; }
+.pf-seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+.pf-box { box-sizing: border-box; height: 188px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.pf-row { display: flex; align-items: center; gap: .7rem; box-sizing: border-box; height: 62px; padding: 0 .8rem; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.pf-row:last-child { border-bottom: 0; }
+.pf-row:hover, .pf-row:focus-visible { background: rgba(255,255,255,.03); }
+.pf-row img, .pf-row .ph { width: 64px; height: 36px; border-radius: 6px; object-fit: cover; background: var(--line); flex: none; }
+.pf-row .txt { flex: 1; min-width: 0; display: grid; }
+.pf-row .txt b { font-weight: 500; font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-row .cmt { font-size: .85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-chip { display: inline-flex; align-items: center; gap: .25rem; flex: none; padding: .15rem .6rem; border-radius: 999px; background: rgba(134,196,173,.14); color: var(--accent); font-size: .75rem; }
+.pf-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.pf-empty { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 100%; margin: 0; padding: 1rem; text-align: center; color: var(--muted); font-size: .9rem; }
+.pf-danger { display: grid; gap: .5rem; justify-items: start; margin-top: 1.6rem; padding: 1rem; border: 1px solid rgba(229,115,106,.45); border-radius: 12px; }
+.pf-danger h2 { margin: 0; font-size: 1rem; color: var(--danger); }
+.pf-danger p { margin: 0; }

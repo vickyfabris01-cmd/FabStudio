@@ -132,3 +132,7 @@ export const saveSearch = (q) => { try { sbp.rpc('save_search', { p_query: q }).
 export const deleteSearch = (q) => must(sbp.rpc('delete_search', { p_query: q }));
 export const clearSearches = () => must(sbp.rpc('clear_searches'));
 export const logSearch = (q, bucket, item = null) => { try { sbp.rpc('log_search', { p_query: q, p_bucket: bucket, p_item: item }).then(() => {}, () => {}); } catch { /* best effort */ } };
+
+// Profile page: the viewer's own likes and comments (newest first), and their own photo.
+export const myLikes = (limit = 20) => must(sbp.rpc('my_likes', { p_limit: limit }));
+export const myComments = (limit = 20) => must(sbp.rpc('my_comments', { p_limit: limit }));

@@ -16,39 +16,42 @@
     <a class="brand" href="/"><img class="brand-mark" src="/img/fabris-poet-mark.png" alt="" width="34" height="34"><span>Fabris Poet</span></a>
     <a class="back" id="back" href="/">Back</a>
   </header>
-  <main class="wrap auth profile" id="main" hidden>
-    <h1>Your profile</h1>
-    <p class="muted" id="who"></p>
-
-    <form id="nameform" novalidate>
-      <label class="field">Name
-        <input id="name" type="text" maxlength="30" autocomplete="nickname" placeholder="How your name shows on comments">
-      </label>
+  <main class="wrap profile pf" id="main" hidden>
+    <h1 class="sr">Your profile</h1>
+    <section class="pf-head">
+      <button id="avbtn" class="pf-avbtn" type="button" aria-label="Change your photo" aria-haspopup="menu" aria-expanded="false">
+        <span id="avslot"></span>
+        <span class="pf-pen" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></span>
+      </button>
+      <input id="avfile" type="file" accept="image/*" hidden>
+      <form id="nameform" class="pf-nameform" novalidate>
+        <input id="name" type="text" maxlength="30" autocomplete="nickname" placeholder="Your name" aria-label="Your name">
+        <button id="save" class="pf-pill primary" type="submit" hidden>Save</button>
+      </form>
       <p id="msg" class="error" role="alert"></p>
-      <button id="save" class="btn primary block" type="submit">Save name</button>
-    </form>
-
-    <section class="pcard" id="histcard" hidden>
-      <h2>Watch history</h2>
-      <p class="muted small">What you played, newest first. The x only removes an entry from this list.</p>
-      <ul class="hist" id="hist"></ul>
+      <p class="muted small" id="who"></p>
     </section>
 
-    <section class="pcard" id="reactcard" hidden>
-      <h2>Likes and comments</h2>
-      <ul class="hist" id="reacts"></ul>
+    <section class="controw pf-sec" id="histcard" hidden>
+      <div class="pf-sechead"><h2>History</h2></div>
+      <div class="contlist" id="hist"></div>
     </section>
 
-    <section class="pcard">
-      <h2>Sign out</h2>
-      <p class="muted small">You can sign back in any time.</p>
-      <button id="out" class="btn block" type="button">Sign out</button>
+    <section class="pf-sec">
+      <div class="pf-sechead">
+        <div class="pf-seg" role="tablist" aria-label="Your likes and comments">
+          <button id="tab-likes" type="button" role="tab" aria-selected="true" aria-controls="box">Likes</button>
+          <button id="tab-comments" type="button" role="tab" aria-selected="false" aria-controls="box">Comments</button>
+        </div>
+        <span class="muted small" id="cnt"></span>
+      </div>
+      <div class="pf-box" id="box" role="tabpanel" aria-live="polite"></div>
     </section>
 
-    <section class="pcard danger">
+    <section class="pf-danger">
       <h2>Delete account</h2>
       <p class="muted small">This removes your account, your comments, reactions and views. It cannot be undone.</p>
-      <button id="del" class="btn block danger-btn" type="button">Delete my account</button>
+      <button id="del" class="pf-pill danger-btn" type="button">Delete account</button>
     </section>
   </main>
   <footer class="foot"><span>FabisPot</span><a href="/policies/">Rights and policies</a></footer>

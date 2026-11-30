@@ -13,6 +13,9 @@ let rawNonce = '';
 let googleDone = null;
 let merging = null;
 let pwOpen = false;
+let customAvatar = null;      // the person's own photo (a small data URL) or null
+let avatarFor = '';           // the user id the photo above was loaded for
+const avatarSubs = new Set();
 
 export const getSession = () => session;
 export const isGuest = () => !!session?.user?.is_anonymous;
@@ -36,11 +39,13 @@ export async function initAuth() {
   sbp.auth.onAuthStateChange((event, s) => {
     session = s;
     notify();
+    setTimeout(loadAvatar, 0);
     // Never call Supabase inside this callback directly; defer it.
     if (event === 'PASSWORD_RECOVERY') setTimeout(() => passwordDialog('Choose a new password'), 0);
     if (event === 'SIGNED_IN') setTimeout(() => { mergeIfStashed(); }, 0);
   });
   mergeIfStashed();
+  loadAvatar();
   googleLoading = initGoogle();
   return session;
 }
@@ -271,17 +276,109 @@ export const signInMethod = () => {
   return ids.some((i) => i.provider === 'google') ? 'Google' : 'Email and password';
 };
 
+/* ---------- avatar ---------- */
+// The photo comes from Google at sign-in (user_metadata.avatar_url / picture). A photo the person uploads on the profile
+// page is kept in their profile row and wins over it; clearing it goes back to the Google photo. If neither loads, the
+// first letter of their name is shown.
+const AV_KEY = 'fp.avatar.';
+export const googleAvatar = () => { const m = session?.user?.user_metadata || {}; return m.avatar_url || m.picture || ''; };
+export const avatarUrl = () => customAvatar || googleAvatar();
+export const hasCustomAvatar = () => !!customAvatar;
+export function onAvatar(fn) { avatarSubs.add(fn); return () => avatarSubs.delete(fn); }
+const fireAvatar = () => avatarSubs.forEach((fn) => { try { fn(); } catch (e) { console.warn(e); } });
+
+async function loadAvatar() {
+  const u = session?.user;
+  if (!u || u.is_anonymous) { if (customAvatar || avatarFor) { customAvatar = null; avatarFor = ''; fireAvatar(); } return; }
+  if (avatarFor === u.id) return;
+  avatarFor = u.id;
+  try { const c = localStorage.getItem(AV_KEY + u.id); if (c !== null) { customAvatar = c || null; fireAvatar(); } } catch { /* storage is optional */ }
+  try {
+    const { data, error } = await sbp.rpc('my_avatar');
+    if (error) throw error;
+    customAvatar = data || null;
+    try { localStorage.setItem(AV_KEY + u.id, customAvatar || ''); } catch { /* storage is optional */ }
+    fireAvatar();
+  } catch { /* before the database update is run there is no own photo: the Google photo shows */ }
+}
+
+async function storeAvatar(dataUrl) {
+  const { error } = dataUrl ? await sbp.rpc('set_my_avatar', { p_data: dataUrl }) : await sbp.rpc('clear_my_avatar');
+  if (error) throw error;
+  customAvatar = dataUrl || null;
+  try { if (session?.user) localStorage.setItem(AV_KEY + session.user.id, customAvatar || ''); } catch { /* storage is optional */ }
+  fireAvatar();
+}
+export const setCustomAvatar = (dataUrl) => storeAvatar(dataUrl);
+export const clearCustomAvatar = () => storeAvatar(null);
+
+// A round avatar element: the photo, or the first letter of the name when there is no photo or it fails to load.
+export function avatarNode(cls = '') {
+  const span = h('span', { class: ('av ' + cls).trim() });
+  const letter = (displayName() || '?').trim().charAt(0).toUpperCase();
+  const url = avatarUrl();
+  if (url) {
+    const img = h('img', { src: url, alt: '', referrerpolicy: 'no-referrer', decoding: 'async' });
+    img.addEventListener('error', () => span.replaceChildren(letter));
+    span.append(img);
+  } else span.append(letter);
+  return span;
+}
+
 /* ---------- header chip ---------- */
-// A signed-in person's name opens /profile/. Pass { newTab: true } where leaving the page would be rude (the live room).
+// A signed-in person sees their round avatar. Tapping it opens a small menu: name and email, Profile, Sign out.
+// Someone signed out sees "Sign in". Pass { newTab: true } where leaving the page would be rude (the live room).
 export function mountAccountChip(el, { newTab = false } = {}) {
+  let menu = null;
+  const close = () => {
+    if (!menu) return;
+    menu.remove(); menu = null;
+    el.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', away, true);
+    document.removeEventListener('keydown', onKey);
+  };
+  const away = (e) => { if (menu && !menu.contains(e.target) && !el.contains(e.target)) close(); };
+  const onKey = (e) => { if (e.key === 'Escape') { close(); el.focus(); } };
+  const open = () => {
+    const host = el.parentElement;
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    const u = session.user;
+    menu = h('div', { class: 'acct-menu', role: 'menu' },
+      h('div', { class: 'acct-who' }, avatarNode('lg'),
+        h('div', { class: 'acct-id' }, h('b', {}, displayName()), h('span', {}, u.email || ''))),
+      h('a', { class: 'acct-item', role: 'menuitem', href: '/profile/', target: newTab ? '_blank' : null, rel: newTab ? 'noopener' : null }, 'Profile'),
+      h('button', { class: 'acct-item out', type: 'button', role: 'menuitem', onclick: async () => {
+        close();
+        try { await signOutNow(); } catch { /* the session is cleared on this device either way */ }
+        toast('Signed out.');
+      } }, 'Sign out'));
+    host.append(menu);
+    el.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', onKey);
+  };
   const paint = () => {
-    el.textContent = isMember() ? displayName() : 'Sign in';
-    el.setAttribute('aria-label', isMember() ? `Your profile, ${displayName()}` : 'Sign in');
+    close();
+    const member = isMember();
+    el.classList.toggle('chip', !member);
+    el.classList.toggle('avbtn', member);
+    if (member) {
+      el.replaceChildren(avatarNode());
+      el.setAttribute('aria-label', `Account menu, ${displayName()}`);
+      el.setAttribute('aria-haspopup', 'menu');
+      el.setAttribute('aria-expanded', 'false');
+    } else {
+      el.textContent = 'Sign in';
+      el.setAttribute('aria-label', 'Sign in');
+      el.removeAttribute('aria-haspopup');
+      el.removeAttribute('aria-expanded');
+    }
   };
   el.addEventListener('click', () => {
-    if (isMember()) { if (newTab) window.open('/profile/', '_blank', 'noopener'); else location.assign('/profile/'); }
+    if (isMember()) { if (menu) close(); else open(); }
     else location.assign('/auth/?next=' + encodeURIComponent(location.pathname + location.search));
   });
   onAuth(paint);
+  onAvatar(() => { if (isMember() && !menu) el.replaceChildren(avatarNode()); });
   paint();
 }
