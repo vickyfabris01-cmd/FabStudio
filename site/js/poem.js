@@ -18,6 +18,9 @@ const ICON = {
   share: svg('<path d="M6 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M18 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M18 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M8.7 10.7l6.6 -3.4"/><path d="M8.7 13.3l6.6 3.4"/>'),
   send: svg('<path d="M10 14l11 -11"/><path d="M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5"/>'),
   download: svg('<path d="M12 4v11"/><path d="M7.5 11l4.5 4.5l4.5 -4.5"/><path d="M5 19h14"/>'),
+  audio: svg('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><path d="M4 15h3v5H5a1 1 0 0 1-1-1v-4zM20 15h-3v5h2a1 1 0 0 0 1-1v-4z"/>'),
+  video: svg('<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>'),
+  yt: svg('<rect x="1" y="4.5" width="22" height="15" rx="4.5" fill="#ff0033" stroke="none"/><path d="M10 9l5 3l-5 3z" fill="#fff" stroke="none"/>', 'yt'),
   play: svg('<path d="M8 5v14l11 -7z"/>', 'solid'),
   replay: svg('<path d="M19.95 11a8 8 0 1 0 -.5 4"/><path d="M20 5v6h-6"/>', 'stroke'),
   pause: svg('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', 'solid'),
@@ -312,18 +315,25 @@ async function main() {
 
     const el = h('div', { class: 'player-wrap' }, slot);
     if (both) {
-      const mk = (m, label) => h('button', { class: 'mode', type: 'button', 'aria-pressed': String(mode === m), onclick: () => {
-        if (cur.mode === m) return;
+      // One small switch at the top right of the player: it offers the other side ("Watch" while listening, "Listen" while watching).
+      const sw = h('button', { class: 'modesw', type: 'button' });
+      const paintSw = () => {
+        const toWatch = mode === 'listen';
+        sw.replaceChildren(icon(toWatch ? 'video' : 'audio'), h('span', {}, toWatch ? 'Watch' : 'Listen'));
+        sw.setAttribute('aria-label', toWatch ? 'Watch the video' : 'Listen to the audio only');
+      };
+      paintSw();
+      sw.addEventListener('click', () => {
+        const m = mode === 'listen' ? 'watch' : 'listen';
         const at = cur.media ? cur.media.currentTime || 0 : 0;
         const was = cur.media ? !cur.media.paused : false;
         cur.media?.pause();
         mode = m;
         try { localStorage.setItem(KEY, m); } catch { /* ignore */ }
         mount(m, at, was);
-        btns.forEach(([bm, b]) => b.setAttribute('aria-pressed', String(bm === m)));
-      } }, label);
-      const btns = [['listen', mk('listen', 'Listen')], ['watch', mk('watch', 'Watch')]];
-      el.append(h('div', { class: 'modes', role: 'group', 'aria-label': 'Listen or watch' }, btns.map((x) => x[1])));
+        paintSw();
+      });
+      el.append(sw);
     }
     return { el, media: () => cur.media, play: () => (cur.media ? cur.media.play() : Promise.resolve()), current: () => cur };
   }
@@ -356,8 +366,8 @@ async function main() {
   loadResume();
   onAuth(loadResume);
 
-  // The optional YouTube link: a button that opens YouTube. It does not play inside the app.
-  const ytBtn = ytId ? h('a', { class: 'yt-link', href: `https://youtu.be/${ytId}`, target: '_blank', rel: 'noopener', onclick: () => data.recordOutbound(id) }, 'Watch on YouTube') : null;
+  // The optional YouTube link: a red-and-white YouTube icon beside Share that opens YouTube. It does not play inside the app.
+  const ytBtn = ytId ? h('a', { class: 'react yt', href: `https://youtu.be/${ytId}`, target: '_blank', rel: 'noopener', 'aria-label': 'Watch on YouTube', title: 'Watch on YouTube', onclick: () => data.recordOutbound(id) }, icon('yt')) : null;
   /* Like and the comment button */
   let mine = new Set();
   const nLike = h('span', { class: 'n' }, '0');
@@ -543,10 +553,9 @@ async function main() {
   root.replaceChildren(...[
     titleBox,
     media,
-    ytBtn,
     h('p', { class: 'meta' }, fmtAgo(item.published_at), ' · ', views),
     description ? description.el : null,
-    h('div', { class: 'reacts', role: 'group', 'aria-label': 'Reactions and comments' }, [likeBtn, comBtn, dlBtn, shareBtn].filter(Boolean)),
+    h('div', { class: 'reacts', role: 'group', 'aria-label': 'Reactions and comments' }, [likeBtn, comBtn, h('span', { class: 'grow' }), dlBtn, ytBtn, shareBtn].filter(Boolean)),
     h('section', { class: 'comments-box' }, h('h2', { class: 'sr' }, 'Comments'), preview, panel),
     moreBox,
   ].filter(Boolean));

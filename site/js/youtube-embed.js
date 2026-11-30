@@ -13,6 +13,9 @@ const CSS = `
 .l-frame iframe,.yt-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .l-vbar{display:flex;align-items:center;gap:.6rem;margin-top:.4rem}
 .l-vbar .l-meta{flex:1;font-size:.82rem}
+.l-modesw{display:inline-flex;align-items:center;gap:.35rem;font:inherit;font-size:.82rem;color:var(--text);background:rgba(20,18,26,.65);border:1px solid var(--line);border-radius:999px;padding:.2rem .7rem;min-height:34px;cursor:pointer}
+.l-modesw[hidden]{display:none}
+.l-modesw svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .l-stage.video-on .l-over,.l-stage.video-on .l-ctl,.l-stage.video-on>img{display:none}
 .l-stage.video-on{min-height:0}
 .l-stage.video-on .l-stagebody{padding-bottom:.5rem}
@@ -28,6 +31,7 @@ style.textContent = CSS;
 document.head.append(style);
 
 const VIDEO = '<path d="M15 10l4.553 -2.276a1 1 0 0 1 1.447 .894v6.764a1 1 0 0 1 -1.447 .894l-4.553 -2.276v-4z"/><path d="M3 6m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z"/>';
+const HEAD = '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><path d="M4 15h3v5H5a1 1 0 0 1-1-1v-4zM20 15h-3v5h2a1 1 0 0 0 1-1v-4z"/>';
 const PLAY = '<path d="M7 4v16l13 -8z"/>';
 const icon = (d) => { const s = h('span'); s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`; return s.firstChild; };
 
@@ -40,32 +44,41 @@ const frame = (id, title, start = 0) => h('iframe', {
 /* ---------- the live page ---------- */
 // stage: the live card (it is tidied while the video plays). onOpen / onClose: what the page does with its own audio.
 export function liveVideo({ stage, onOpen, onClose }) {
-  const btn = h('button', { class: 'l-pill', type: 'button', hidden: true, title: 'Video uses much more data than audio' }, icon(VIDEO), h('span', {}, 'Watch video'));
-  const bar = h('div', { class: 'l-vbar' }, h('span', { class: 'l-meta' }, 'Video uses much more data than audio.'), h('button', { class: 'l-link', type: 'button' }, 'Back to audio only'));
+  // The Watch / Listen switch, shown at the top right of the live card (the page puts it there). Not watching: it offers Watch;
+  // watching: it offers Listen, which closes the video and lets the audio start again.
+  const btn = h('button', { class: 'l-modesw', type: 'button', hidden: true, title: 'Video uses much more data than audio' });
+  const bar = h('div', { class: 'l-vbar' }, h('span', { class: 'l-meta' }, 'Video uses much more data than audio.'));
   const box = h('div', { class: 'l-video', hidden: true });
   let open = false; let shownId = '';
+  const setBtn = () => {
+    btn.replaceChildren(icon(open ? HEAD : VIDEO), h('span', {}, open ? 'Listen' : 'Watch'));
+    btn.setAttribute('aria-label', open ? 'Back to audio only' : 'Watch the video');
+  };
+  setBtn();
 
   const close = (notify = true) => {
     if (!open) return;
     open = false; shownId = '';
+    setBtn();
     box.replaceChildren(); box.hidden = true;
     stage?.classList.remove('video-on');
     if (notify) onClose?.();
   };
   const show = (id, title) => {
     open = true; shownId = id;
+    setBtn();
     box.replaceChildren(h('div', { class: 'l-frame' }, frame(id, title)), bar);
     box.hidden = false;
     stage?.classList.add('video-on');
   };
   btn.onclick = () => {
+    if (open) { close(); return; }
     const id = btn.dataset.id;
     if (!isYouTubeId(id)) return;
     if (navigator.connection?.saveData && !confirm('Data saver is on, and video uses a lot of data. Watch anyway?')) return;
     onOpen?.();
     show(id, btn.dataset.title || 'Live video');
   };
-  bar.querySelector('button').onclick = () => close();
 
   // Called with every repaint of the page (once a second): cheap, and only touches the player when something changed.
   const paint = ({ live, blocked, settings, title }) => {

@@ -2,11 +2,12 @@
 import { h } from '../shared/dom.js';
 import { mediaUrl } from './data.js';
 import { rememberTap } from './suggest.js';
+import { isYouTubeId } from '../shared/youtube-id.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const ic = (inner, fill) => {
+const ic = (inner, fill, cls = '') => {
   const s = document.createElementNS(NS, 'svg');
-  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', cls ? `ic ${cls}` : 'ic'); s.setAttribute('aria-hidden', 'true');
   if (fill) s.setAttribute('data-fill', '1');
   s.innerHTML = inner;
   return s;
@@ -18,6 +19,7 @@ const ICONS = {
   audio: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><path d="M4 15h3v5H5a1 1 0 0 1-1-1v-4zM20 15h-3v5h2a1 1 0 0 0 1-1v-4z"/>',
   video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
   play: '<path d="M8 5v14l11-7z"/>',
+  yt: '<rect x="1" y="4.5" width="22" height="15" rx="4.5" fill="#ff0033" stroke="none"/><path d="M10 9l5 3l-5 3z" fill="#fff" stroke="none"/>',
 };
 
 const clock = (s) => { s = Math.round(Number(s) || 0); if (!s) return ''; const m = Math.floor(s / 60); const r = s % 60; return `${m}:${String(r).padStart(2, '0')}`; };
@@ -30,9 +32,18 @@ export function card(it, rank, surface = 'feed', why = null) {
   // A drawn title card already shows the title; a picture of your own gets the title added.
   const showTitle = it.thumb_kind !== 'title' && it.thumb_kind !== 'scene';
   const len = clock(it.duration);
-  return h('a', { class: 'pcard ' + (video ? 'is-video' : 'is-audio'), href: `/poem/?id=${it.id}`, 'data-item': it.id, 'data-rank': String(rank), onclick: () => rememberTap(surface, it.id), 'aria-label': `${title}. ${video ? 'Video' : 'Audio'}${len ? ', ' + len : ''}` },
+  // Icons only, one for each way the item can be enjoyed: audio, video, a YouTube link (the same rule as Listen / Watch on the item page).
+  const audioKey = it.kind === 'video' ? it.public_alt_key : it.public_media_key;
+  const videoKey = it.kind === 'video' ? it.public_media_key : it.public_alt_key;
+  const hasYt = isYouTubeId(it.youtube_id);
+  const kinds = [];
+  if (audioKey) kinds.push(['Audio', ic(ICONS.audio, false, 'a')]);
+  if (videoKey) kinds.push(['Video', ic(ICONS.video, false, 'v')]);
+  if (hasYt) kinds.push(['YouTube', ic(ICONS.yt, false, 'yt')]);
+  if (!kinds.length) kinds.push(video ? ['Video', ic(ICONS.video, false, 'v')] : ['Audio', ic(ICONS.audio, false, 'a')]);
+  return h('a', { class: 'pcard ' + (video ? 'is-video' : 'is-audio'), href: `/poem/?id=${it.id}`, 'data-item': it.id, 'data-rank': String(rank), onclick: () => rememberTap(surface, it.id), 'aria-label': `${title}. ${kinds.map((k) => k[0]).join(', ')}${len ? ', ' + len : ''}` },
     thumb ? h('img', { class: 'pc-img', src: thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'pc-img ph' }),
-    h('span', { class: 'pc-type' }, ic(video ? ICONS.video : ICONS.audio), video ? 'Video' : 'Audio', len ? h('span', { class: 'pc-len' }, ` · ${len}`) : null),
+    h('span', { class: 'pc-type' }, ...kinds.map((k) => k[1]), len ? h('span', { class: 'pc-len' }, ` · ${len}`) : null),
     video ? h('span', { class: 'pc-play', 'aria-hidden': 'true' }, ic(ICONS.play, true)) : null,
     h('div', { class: 'pc-bar' },
       showTitle ? h('div', { class: 'pc-title' }, title) : null,

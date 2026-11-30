@@ -62,9 +62,10 @@ async function main() {
   const playBtn = h('button', { class: 'l-ctl', type: 'button', hidden: true });
   const muteBtn = h('button', { class: 'l-ctl', type: 'button', hidden: true });
   const bars = h('div', { class: 'l-bars', 'aria-hidden': 'true' }, Array.from({ length: 14 }, () => h('b')));   // moved by the real sound level (see startMeter)
+  const ctopRight = h('div', { class: 'l-ctop-right' }, watchEl, muteBtn);   // the Watch / Listen switch is added at its top below
   const cardTop = h('div', { class: 'l-cardtop2' },
     h('div', { class: 'l-ctop-left' }, h('div', { class: 'l-row l-cardtop' }, badge, clockEl), playBtn),
-    h('div', { class: 'l-ctop-right' }, watchEl, muteBtn));
+    ctopRight);
   // the live title sits in the page header, centered; a long one slides instead of stretching the header
   // One line that slides back and forth when it is too long for the card (the page repaints every second, so these
   // elements are made once and only measured again when their text or width changes).
@@ -103,6 +104,7 @@ async function main() {
   const stage = h('div', { class: 'l-stage' }, stageImg, h('div', { class: 'l-stagebody' }, cardTop, over));
   // The optional YouTube video. Opening it pauses this page's audio (so nothing plays twice); closing it lets the audio start again.
   const yt = liveVideo({ stage, onOpen: () => { S.stopped = true; stopListen(); paint(); }, onClose: () => { S.stopped = false; paint(); } });
+  ctopRight.prepend(yt.btn);
   const audio = h('audio', { autoplay: true, playsinline: true });
   audio.hidden = true;
   const note = h('div', { class: 'l-note', hidden: true });
@@ -118,7 +120,7 @@ async function main() {
   const reqList = h('div', { class: 'l-menulist' });
   const reqOther = h('button', { type: 'button', role: 'option', class: 'other', onclick: () => { S.reqMode = true; S.menu = false; paint(); chatIn.focus(); } }, 'Other poem…');
   const reqMenu = h('div', { class: 'l-menu', role: 'listbox', hidden: true }, reqList, reqOther);
-  const pills = h('div', { class: 'l-pills' }, viewsPill, lovePill, shareBtn, yt.btn, h('span', { class: 'grow' }), h('span', { class: 'l-reqwrap' }, reqBtn, reqMenu));
+  const pills = h('div', { class: 'l-pills' }, viewsPill, lovePill, shareBtn, h('span', { class: 'grow' }), h('span', { class: 'l-reqwrap' }, reqBtn, reqMenu));
 
   const feed = h('div', { class: 'l-feed', role: 'log', 'aria-live': 'polite' });
 
