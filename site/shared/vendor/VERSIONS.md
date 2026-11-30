@@ -7,3 +7,5 @@
 
 To upgrade: `npm i <package>@<version>`, copy the file named above over the old one,
 and test sign-in, offline writing and sync before deploying.
+
+| chart.umd.js | chart.js | 4.5.1 | dist/chart.umd.js (loaded on demand by the Performance page; a global `Chart`) |

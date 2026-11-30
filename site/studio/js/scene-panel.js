@@ -76,6 +76,25 @@ export function scenePanel(ctx) {
     await update({ bgBlob: undefined, bgKey: null, bgPending: 0, publicBgKey: null, scene: { ...scene } }, true);
   } }, 'Remove background picture') : null;
 
+  // ---------- use the thumbnail as the background picture
+  const useThumb = h('button', { class: 'btn small', type: 'button' }, 'Use thumbnail as background');
+  useThumb.onclick = async () => {
+    // A title thumbnail or a frame of this screen already has writing on it, and the screen draws the title itself.
+    if ((item.thumbKind === 'title' || item.thumbKind === 'scene') && !confirm('This thumbnail already has the title on it, and the screen draws the title too. Use it anyway?')) return;
+    useThumb.disabled = true;
+    try {
+      const cur = await db.items.get(id);
+      let blob = cur.thumbBlob;
+      if (!blob || !blob.size) {
+        if (!cur.thumbKey) throw new Error('This item has no thumbnail yet.');
+        if (!navigator.onLine) throw new Error('This needs internet.');
+        blob = await ctx.fetchMedia(cur.thumbKey);
+      }
+      await update({ bgBlob: blob, bgKey: `thumbs/${id}.bg.jpg`, bgPending: 1, publicBgKey: null, scene: { ...scene } }, true);
+      toast('The thumbnail is now the background.');
+    } catch (e) { toast(e.message || String(e)); useThumb.disabled = false; }
+  };
+
   // ---------- use a frame as the thumbnail
   const useFrame = h('button', { class: 'btn small', type: 'button' }, 'Use this moment as the thumbnail');
   useFrame.onclick = async () => {
@@ -94,7 +113,7 @@ export function scenePanel(ctx) {
 
   box.append(h('h3', {}, 'Screen settings'), cv,
     h('div', { class: 'row' }, at, atLabel),
-    h('div', { class: 'stack' }, pickBg, dropBg, useFrame),
+    h('div', { class: 'stack' }, pickBg, useThumb, dropBg, useFrame),
     h('div', { class: 'stack' }, off));
   return box;
 }

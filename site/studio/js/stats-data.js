@@ -69,3 +69,33 @@ export function summarize({ posts, lives, haveLiveTotals }) {
 }
 
 export const fmtLiveTime = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
+
+// ---- accounts (migration 018). Real accounts only, no guests. Gives null before the migration, and the screens then hide it.
+export async function loadAccounts() {
+  try {
+    const { data, error } = await sb.rpc('account_growth');
+    if (error || !data) return null;
+    return { total: Number(data.total) || 0, daily: (data.daily || []).map((r) => ({ day: String(r.day), n: Number(r.n) || 0 })) };
+  } catch { return null; }
+}
+
+// Total accounts at the end of each day. range = how many days back (7, 30), or 0 for everything since the first account.
+// Days with no sign-up are filled in so the line is true to the calendar.
+export function accountSeries(acc, range) {
+  const per = new Map(acc.daily.map((d) => [d.day, d.n]));
+  const first = acc.daily.length ? acc.daily[0].day : null;
+  const dayMs = 86400000;
+  const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const today = Date.parse(iso(Date.now()));
+  let start = first ? Date.parse(first) : today;
+  if (range > 0) start = Math.max(start, today - (range - 1) * dayMs);
+  let running = acc.daily.reduce((n, d) => (Date.parse(d.day) < start ? n + d.n : n), 0);
+  const labels = []; const totals = []; let added = 0;
+  for (let t = start; t <= today; t += dayMs) {
+    const n = per.get(iso(t)) || 0;
+    running += n; added += n;
+    labels.push(new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: 'UTC' }));
+    totals.push(running);
+  }
+  return { labels, totals, added };
+}

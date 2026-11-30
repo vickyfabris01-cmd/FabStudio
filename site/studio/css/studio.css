@@ -180,3 +180,7 @@ body.baking #toast { bottom: 11rem; }
 .statrow { display: flex; align-items: center; gap: .8rem; padding: .3rem 0; margin: .6rem 0 .2rem; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .statrow .stats { margin: 0; font-size: .9rem; gap: .2rem 1.1rem; }
 .panel[hidden] { display: none; }
+
+.acc-card { margin-top: 1rem; display: grid; gap: .6rem; }
+.acc-chart { position: relative; height: 240px; }
+.acc-chart canvas { max-width: 100%; }
