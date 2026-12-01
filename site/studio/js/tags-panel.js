@@ -69,7 +69,7 @@ export function tagsSettingsPanel() {
 let openWords = null;   // the tag whose words are being edited (stays open while the list repaints)
 
 // The other words for a tag, as chips with an x, and a box to add one. The search understands them.
-function wordsEditor(tag, cat, repaint) {
+export function wordsEditor(tag, cat, repaint) {
   const chips = (tag.aliases || []).map((a) => h('span', { class: 'tg-chip' }, a.alias,
     h('button', { type: 'button', 'aria-label': `Remove ${a.alias}`, onclick: async () => {
       try { await removeAlias(a.id); await repaint(); } catch (e) { toast(e.message || String(e)); }
@@ -127,7 +127,7 @@ function tagRow(tag, cat, repaint) {
   return row;
 }
 
-function openDeleteModal(tag, used, cat, repaint) {
+export function openDeleteModal(tag, used, cat, repaint) {
   const left = new Set(used.map((u) => u.id));
   const del = h('button', { class: 'btn danger', type: 'button', disabled: true }, 'Delete tag');
   const cancel = h('button', { class: 'btn', type: 'button' }, 'Close');

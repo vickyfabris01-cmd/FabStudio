@@ -18,19 +18,23 @@ import { engine } from './live-engine.js';
 import { folderSupported, listFolders, addFolder, removeFolder, folderAllowed } from './console/myaudio.js';
 import { tagsSettingsPanel } from './tags-panel.js';
 import { suggestPanel } from './suggest-panel.js';
+import { mobileHomeView, moreView, row, group, subHeader, tagsListView, tagDetailView } from './mobile.js';
 
 const app = document.getElementById('app');
 // On a laptop (900px and wider) the app opens on the Home page and has no sidebar: Home, the "‹ Home" button and
-// the brand name lead to the other pages. On a phone nothing changes: the bottom tabs stay.
+// the brand name lead to the other pages. On a phone the bottom nav has three items: Poems, Home and More
+// (More holds Studio, Live, Performance and Settings).
 const wide = window.matchMedia('(min-width: 900px)');
 const isLaptop = () => wide.matches;
-const state = { tab: isLaptop() ? 'home' : 'poems', poemId: null, itemId: null, prefill: {}, bake: null, liveId: null };
+const state = { tab: 'home', poemId: null, itemId: null, prefill: {}, bake: null, liveId: null, sub: null };
+const MORE_TABS = ['studio', 'live', 'performance', 'settings'];   // pages that live inside More on a phone
 let viewToken = 0;
 let editorFlush = null;
 let disposeView = null;
 let paintPill = null;
 let lastSeenSync = null;
 let homeBtn = null;
+let moreBtn = null;
 
 const prefs = () => {
   try { return { raw: false, ...JSON.parse(localStorage.getItem('fabstudio.prefs') || '{}') }; }
@@ -112,8 +116,6 @@ async function migrateLooseRecordings() {
   if (loose.length) syncSoon();
 }
 
-// A window made narrower than 900px while on Home or Performance (which have no phone tab) goes to Poems.
-wide.addEventListener?.('change', () => { if (!isLaptop() && (state.tab === 'home' || state.tab === 'performance') && !isRecording()) goTab('poems'); });
 
 /* ---------- boot ---------- */
 async function boot() {
@@ -156,9 +158,10 @@ function syncText(s) {
 function renderShell() {
   const pill = h('button', { class: 'pill', onclick: () => goTab('settings') });
   homeBtn = h('button', { class: 'homebtn', type: 'button', hidden: true, onclick: () => goTab('home') }, '‹ Home');
-  const tabs = [['studio', 'Studio'], ['poems', 'Poems'], ['live', 'Live'], ['settings', 'Settings']];
+  moreBtn = h('button', { class: 'morebtn', type: 'button', hidden: true, onclick: () => { if (!backTo(MORE_ROOT)) goTab('more'); } }, '‹ More');
+  const tabs = [['poems', 'Poems'], ['home', 'Home'], ['more', 'More']];
   app.replaceChildren(
-    h('header', { class: 'bar' }, h('span', { class: 'brand', role: 'img', 'aria-label': 'FabStudio', onclick: () => { if (isLaptop()) goTab('home'); } }, h('img', { class: 'brand-mark', src: '/studio/icons/fs-mark.png', alt: '', width: 48, height: 26 }), h('img', { class: 'brand-word', src: '/studio/icons/wordmark.png', alt: '', width: 132, height: 20 })), homeBtn, h('button', { class: 'onair-pill', id: 'onair', hidden: true, onclick: () => openLive(engine.s.itemId) }, '● On air'), pill),
+    h('header', { class: 'bar' }, h('span', { class: 'brand', role: 'img', 'aria-label': 'FabStudio', onclick: () => { if (isLaptop()) goTab('home'); } }, h('img', { class: 'brand-mark', src: '/studio/icons/fs-mark.png', alt: '', width: 48, height: 26 }), h('img', { class: 'brand-word', src: '/studio/icons/wordmark.png', alt: '', width: 132, height: 20 })), homeBtn, moreBtn, h('button', { class: 'onair-pill', id: 'onair', hidden: true, onclick: () => openLive(engine.s.itemId) }, '● On air'), pill),
     h('main', { id: 'view' }),
     h('nav', { class: 'tabs' }, tabs.map(([k, l]) => h('button', { 'data-tab': k, 'aria-label': l, onclick: () => goTab(k) }, tabIcon(k), h('span', {}, l)))),
   );
@@ -186,11 +189,12 @@ function renderShell() {
 function goTab(k) {
   if (isRecording()) return toast('Stop the recording first.');
   state.tab = k;
+  state.sub = null;
   state.liveId = null;
   state.poemId = null;
   state.itemId = null;
   state.bake = null;
-  renderView();
+  return renderView();
 }
 const openLive = (id) => { state.tab = 'live'; state.liveId = id; state.poemId = null; state.itemId = null; state.bake = null; renderView(); };
 const openPoem = (id) => { state.tab = 'poems'; state.liveId = null; state.poemId = id; state.itemId = null; state.bake = null; renderView(); };
@@ -208,9 +212,17 @@ const nav = {
   pickBake: (id) => { state.bake = { poemId: id }; renderView(); },
 };
 
+const newPoem = () => { if (isRecording()) return toast('Stop the recording first.'); openPoem(uid()); };
+// What the phone Home needs from this file.
+const phoneApi = {
+  go: goTab, nav, db, poemName, openPoem, newPoem,
+  makeRecFab: () => recFab(() => uid(), onPoemRecorded),
+  upload: async () => { await goTab('studio'); document.querySelector('.fab[aria-label="Upload audio or video"]')?.click(); },
+};
+
 async function renderView() {
   const token = ++viewToken;
-  const builders = { poems: poemsView, studio: () => publishListView(nav), live: () => liveListView(nav), settings: settingsView, home: () => homeView(goTab), performance: () => performanceView(nav) };
+  const builders = { poems: poemsView, studio: () => publishListView(nav), live: () => liveListView(nav), settings: settingsView, home: () => (isLaptop() ? homeView(goTab) : mobileHomeView(phoneApi)), more: () => moreView({ go: goTab }), performance: () => performanceView(nav) };
   let view;
   try {
     view = state.tab === 'live' && state.liveId ? await liveConsoleView(state.liveId, nav)
@@ -230,8 +242,11 @@ async function renderView() {
   disposeView = view._dispose || null;
   editorFlush = view._flush || null;
   document.body.classList.toggle('baking', !!state.bake?.poemId);
-  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab));
+  const lit = MORE_TABS.includes(state.tab) ? 'more' : state.tab;   // More stays lit on the pages inside it
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === lit));
   if (homeBtn) homeBtn.hidden = state.tab === 'home';   // shown on laptops only (CSS)
+  // "‹ More" on the first screen of a page opened from More (phones only, CSS)
+  if (moreBtn) moreBtn.hidden = !(MORE_TABS.includes(state.tab) && !state.poemId && !state.itemId && !state.bake && !state.liveId && !state.sub);
   document.getElementById('view').replaceChildren(view);
   window.scrollTo(0, 0);
   recordNav();
@@ -242,8 +257,9 @@ async function renderView() {
 // through the screens instead of closing the app. On the first screen it does nothing.
 const STUDIO_LIST = { tab: 'studio', poemId: null, itemId: null, bake: null };
 const POEMS_LIST = { tab: 'poems', poemId: null, itemId: null, bake: null };
-const snapNow = () => ({ liveId: state.liveId, tab: state.tab, poemId: state.poemId, itemId: state.itemId, bake: state.bake ? { poemId: state.bake.poemId } : null });
-const keyOf = (s) => [s.liveId ? 'live:' + s.liveId : '', s.tab, s.poemId || '', s.itemId || '', s.bake ? 'bake:' + (s.bake.poemId || '') : ''].join('|');
+const MORE_ROOT = { tab: 'more', poemId: null, itemId: null, bake: null };
+const snapNow = () => ({ sub: state.sub, liveId: state.liveId, tab: state.tab, poemId: state.poemId, itemId: state.itemId, bake: state.bake ? { poemId: state.bake.poemId } : null });
+const keyOf = (s) => [s.liveId ? 'live:' + s.liveId : '', s.sub ? 'sub:' + s.sub : '', s.tab, s.poemId || '', s.itemId || '', s.bake ? 'bake:' + (s.bake.poemId || '') : ''].join('|');
 let historyReady = false;
 let trail = [];       // trail[i] is the screen shown by history entry i. Entry 0 is a guard behind the first screen.
 let at = 0;           // the history entry on show
@@ -322,7 +338,7 @@ window.addEventListener('popstate', async (e) => {
   const snap = st.snap;
   at = target;
   trail[at] = keyOf(snap);
-  Object.assign(state, { liveId: snap.liveId || null, tab: snap.tab, poemId: snap.poemId, itemId: snap.itemId, bake: snap.bake, prefill: {} });
+  Object.assign(state, { sub: snap.sub || null, liveId: snap.liveId || null, tab: snap.tab, poemId: snap.poemId, itemId: snap.itemId, bake: snap.bake, prefill: {} });
   renderView();
 });
 
@@ -385,21 +401,24 @@ async function addTune(file) {
 }
 
 /* ---------- Poems ---------- */
+// A finished recording becomes a new poem (the same on the Poems page and on the phone Home).
+async function onPoemRecorded(capId, pid) {
+  const cap = await db.captures.get(capId);
+  if (!cap) return toast('Nothing was recorded.');
+  const t = now();
+  await db.poems.put({ id: pid, title: recordingName(cap.createdAt), stanzas: [], tuneId: null, tuneVolume: 0.5, createdAt: t, updatedAt: t, dirty: 1 });
+  syncSoon();
+  toast('Saved in a new poem.');
+  renderView();
+}
+
 async function poemsView() {
   const rows = (await db.poems.toArray()).filter((p) => !p.deletedAt).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-  const fab = recFab(() => uid(), async (capId, pid) => {
-    const cap = await db.captures.get(capId);
-    if (!cap) return toast('Nothing was recorded.');
-    const t = now();
-    await db.poems.put({ id: pid, title: recordingName(cap.createdAt), stanzas: [], tuneId: null, tuneVolume: 0.5, createdAt: t, updatedAt: t, dirty: 1 });
-    syncSoon();
-    toast('Saved in a new poem.');
-    renderView();
-  });
+  const fab = recFab(() => uid(), onPoemRecorded);
   // The pen sits above the red mic and starts a new poem.
   const pen = h('button', {
     class: 'fab pen', type: 'button', 'aria-label': 'New poem',
-    onclick: () => { if (isRecording()) return toast('Stop the recording first.'); openPoem(uid()); },
+    onclick: () => newPoem(),
   }, pencilIcon(24));
   return h('section', { class: 'view' },
     h('div', { class: 'toolbar' }, h('h2', {}, 'Poems')),
@@ -710,7 +729,7 @@ async function settingsView() {
 
   // The laptop folders for live audio files (the same list as the Music dropdown in the live console).
   // Files are read in place; only the browser's handle to each folder is kept.
-  const folders = await soon(listFolders(), 1500, []);
+  const folders = isLaptop() ? await soon(listFolders(), 1500, []) : [];
   const allowed = new Map();
   for (const f of folders) allowed.set(f.id, await soon(folderAllowed(f.handle), 1500, false));
   const folderRows = folders.map((f) => h('div', { class: 'row folder-row' },
@@ -719,9 +738,12 @@ async function settingsView() {
     h('button', { class: 'btn small danger', type: 'button', onclick: async () => { if (window.confirm(`Remove "${f.name}" from this list? The files are not touched.`)) { await removeFolder(f.id); renderView(); } } }, 'Remove')));
   // The home page hero: up to 7 pictures, one shown per day. Once all 7 are used they can only be replaced.
   // (It needs the network, so it fills in when it arrives instead of holding the page back.)
-  const heroPanel = h('div', { class: 'panel' }, h('h3', {}, 'Home page pictures'), h('p', { class: 'muted small' }, 'Loading…'));
-  heroPictures().then((panel) => heroPanel.replaceWith(panel))
-    .catch((e) => heroPanel.replaceChildren(h('h3', {}, 'Home page pictures'), h('p', { class: 'error small' }, 'Could not load: ' + (e?.message || e))));
+  const makeHero = () => {
+    const heroPanel = h('div', { class: 'panel' }, h('h3', {}, 'Home page pictures'), h('p', { class: 'muted small' }, 'Loading…'));
+    heroPictures().then((panel) => heroPanel.replaceWith(panel))
+      .catch((e) => heroPanel.replaceChildren(h('h3', {}, 'Home page pictures'), h('p', { class: 'error small' }, 'Could not load: ' + (e?.message || e))));
+    return heroPanel;
+  };
 
   const folderPanel = h('div', { class: 'panel' }, h('h3', {}, 'Audio folders'),
     !folderSupported() ? h('p', { class: 'muted small' }, 'Choosing a folder needs Chrome or Edge on a laptop.')
@@ -730,15 +752,12 @@ async function settingsView() {
         h('p', { class: 'muted small' }, 'Files are read in place and never copied or moved. After the browser restarts, tap Allow once for each folder (here, or in the live console Music list).')]);
 
   const pct = est?.quota ? Math.min(100, Math.round((est.usage / est.quota) * 100)) : 0;
-  return h('section', { class: 'view' },
-    h('div', { class: 'toolbar' }, h('h2', {}, 'Settings')),
-    reauth,
-    h('div', { class: 'panel' }, h('h3', {}, 'Sync'),
+  const syncPanel = h('div', { class: 'panel' }, h('h3', {}, 'Sync'),
       h('p', {}, syncText(s)),
       s.last ? h('p', { class: 'muted small' }, 'Last synced ' + fmtDate(s.last)) : null,
       s.error ? h('p', { class: 'error' }, 'Last error: ' + s.error) : null,
-      h('button', { class: 'btn', onclick: () => { toast('Syncing…'); syncNow(); } }, 'Sync now')),
-    h('div', { class: 'panel' }, h('h3', {}, 'Storage'),
+      h('button', { class: 'btn', onclick: () => { toast('Syncing…'); syncNow(); } }, 'Sync now'));
+  const storagePanel = h('div', { class: 'panel' }, h('h3', {}, 'Storage'),
       est ? h('p', {}, `This device: ${fmtSize(est.usage || 0)} used of ${fmtSize(est.quota || 0)}`) : h('p', { class: 'muted' }, 'This device: not available in this browser.'),
       h('progress', { max: 100, value: pct }),
       h('p', { class: 'muted small' }, persisted ? 'Protected: the browser will not clear your data to save space.' : 'Not protected yet. Installing the app to your home screen helps.'),
@@ -746,23 +765,57 @@ async function settingsView() {
       h('button', { class: 'btn', onclick: async () => { if (confirm('Remove local copies of audio that is safely in the cloud? Tunes used by poems stay.')) { await freeSpace(); renderView(); } } }, 'Free up space'),
       h('p', {}, 'Cloud (R2): not set up yet'),
       h('progress', { max: 100, value: 0 }),
-      h('p', { class: 'muted small' }, 'Cloud usage will show here once it is configured.')),
-    heroPanel,
-    tagsSettingsPanel(),
-    suggestPanel(),
-    h('div', { class: 'panel' }, h('h3', {}, 'Publishing defaults'),
+      h('p', { class: 'muted small' }, 'Cloud usage will show here once it is configured.'));
+  const publishPanel = h('div', { class: 'panel' }, h('h3', {}, 'Publishing defaults'),
       h('label', { class: 'row check' }, allowDl, h('span', {}, 'Allow download on new items')),
-      h('p', { class: 'muted small' }, 'This is only the starting choice for new items on this device. Each item has its own Allow download switch, in the New item form and on its page.')),
-    folderPanel,
-    h('div', { class: 'panel' }, h('h3', {}, 'Recording'),
+      h('p', { class: 'muted small' }, 'This is only the starting choice for new items on this device. Each item has its own Allow download switch, in the New item form and on its page.'));
+  const recordingPanel = h('div', { class: 'panel' }, h('h3', {}, 'Recording'),
       h('label', { class: 'row check' }, raw, h('span', {}, 'Raw audio (turn off voice processing). Use with your soundcard or music.')),
-      h('p', { class: 'muted small' }, 'The microphone is chosen by your phone: an external one when it is connected, otherwise the built-in one.')),
-    h('div', { class: 'panel' }, h('h3', {}, 'Account'), h('p', {}, owner?.email || ''),
+      h('p', { class: 'muted small' }, 'The microphone is chosen by your phone: an external one when it is connected, otherwise the built-in one.'));
+  const accountPanel = h('div', { class: 'panel' }, h('h3', {}, 'Account'), h('p', {}, owner?.email || ''),
       h('button', { class: 'btn danger', onclick: async () => {
         if (!confirm('Sign out? Anything not yet synced stays on this device until you sign in again.')) return;
         await auth.signOut();
         renderLogin();
-      } }, 'Sign out')),
+      } }, 'Sign out'));
+
+  if (!isLaptop()) {
+    // Phone: a short list of rows. Long sections open as their own screens ("‹ Settings" goes back).
+    const open = (sub) => { state.sub = sub; renderView(); };
+    const toList = () => { if (backTo({ tab: 'settings', poemId: null, itemId: null, bake: null })) return; state.sub = null; renderView(); };
+    const toTags = () => { if (backTo({ tab: 'settings', sub: 'tags', poemId: null, itemId: null, bake: null })) return; open('tags'); };
+    const sub = state.sub;
+    const page = (title, ...kids) => h('section', { class: 'view m-settings' }, subHeader(title, 'Settings', toList), ...kids);
+    if (sub === 'sync') return page('Sync and storage', reauth, syncPanel, storagePanel);
+    if (sub === 'recording') return page('Recording', recordingPanel);
+    if (sub === 'publishing') return page('Publishing defaults', publishPanel);
+    if (sub === 'hero') return page('Home page pictures', makeHero());
+    if (sub === 'tags') return page('Tags', tagsListView({ openTag: (id) => open('tag:' + id) }));
+    if (sub === 'suggestions') return page('Suggestions', suggestPanel({ compact: true }));
+    if (sub && sub.startsWith('tag:')) return h('section', { class: 'view m-settings' }, subHeader('Tag', 'Tags', toTags), tagDetailView({ tagId: sub.slice(4), back: toTags }));
+    return h('section', { class: 'view m-settings' },
+      h('div', { class: 'toolbar' }, h('h2', {}, 'Settings')),
+      reauth,
+      h('div', { class: 'm-sum' }, h('b', {}, syncText(s)), h('span', { class: 'muted small' }, est ? `${fmtSize(est.usage || 0)} used on this phone` : 'Storage: not available here'), h('progress', { max: 100, value: pct })),
+      group('App',
+        row({ icon: 'sync', title: 'Sync and storage', sub: s.last ? 'Last synced ' + fmtDate(s.last) : syncText(s), onclick: () => open('sync') }),
+        row({ icon: 'mic', title: 'Recording', sub: p.raw ? 'Raw audio on' : 'Raw audio off', onclick: () => open('recording') })),
+      group('Content',
+        row({ icon: 'tag', title: 'Tags', sub: 'Names, types and other words', onclick: () => open('tags') }),
+        row({ icon: 'sparkles', title: 'Suggestions', sub: 'How items are suggested', onclick: () => open('suggestions') }),
+        row({ icon: 'image', title: 'Home page pictures', sub: 'The pictures on the home page', onclick: () => open('hero') }),
+        row({ icon: 'send', title: 'Publishing defaults', sub: p.allowDownload !== false ? 'Downloads allowed on new items' : 'Downloads off on new items', onclick: () => open('publishing') })),
+      h('p', { class: 'muted small m-email' }, owner?.email || ''),
+      h('button', { class: 'btn danger m-signout', type: 'button', onclick: async () => {
+        if (!confirm('Sign out? Anything not yet synced stays on this device until you sign in again.')) return;
+        await auth.signOut();
+        renderLogin();
+      } }, 'Sign out'),
+      h('p', { class: 'muted small foot' }, 'FabStudio'));
+  }
+  return h('section', { class: 'view' },
+    h('div', { class: 'toolbar' }, h('h2', {}, 'Settings')),
+    reauth, syncPanel, storagePanel, makeHero(), tagsSettingsPanel(), suggestPanel(), publishPanel, folderPanel, recordingPanel, accountPanel,
     h('p', { class: 'muted small foot' }, 'FabStudio'));
 }
 

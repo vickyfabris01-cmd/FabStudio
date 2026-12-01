@@ -13,7 +13,7 @@ const FIELDS = [
 ];
 const SURFACES = { feed: 'Home feed', related: 'More from Fabris', end: 'End card', search: 'Search' };
 
-export function suggestPanel() {
+export function suggestPanel({ compact = false } = {}) {
   const box = h('div', { class: 'panel' }, h('h3', {}, 'Suggestions'), h('p', { class: 'muted small' }, 'Loading\u2026'));
   async function paint() {
     try {
@@ -63,19 +63,21 @@ export function suggestPanel() {
             } }, `Add as ${t.name}`)))))
           )
         : h('p', { class: 'muted small' }, 'No suggestions yet. They appear when people search words nobody has named and then open an item.');
+      // On a phone (compact) each report is a closed section with a short summary, so the screen stays short.
+      const sec = (title, summary, ...nodes) => compact
+        ? [h('details', { class: 'acc' }, h('summary', {}, h('span', {}, title), summary ? h('small', { class: 'muted' }, summary) : null), ...nodes)]
+        : [h('h4', {}, title), ...nodes];
       const searchSection = so ? [
-        h('h4', {}, 'Searched, nothing found'), termList(so.none, 'None yet.'),
-        h('h4', {}, 'Searched, only part found'), termList(so.partial, 'None yet.'),
-        h('h4', {}, 'Suggested words (aliases)'), suggest,
+        ...sec('Searched, nothing found', `${(so.none || []).length}`, termList(so.none, 'None yet.')),
+        ...sec('Searched, only part found', `${(so.partial || []).length}`, termList(so.partial, 'None yet.')),
+        ...sec('Suggested words (aliases)', `${(so.suggestions || []).length}`, suggest),
       ] : [];
       // Items suggested least on the end card and in More from Fabris (migration 018). Hidden before that migration.
       const cv = await sb.rpc('suggest_coverage');
-      const cover = cv.error ? [] : [
-        h('h4', {}, 'Suggested least (last 30 days)'),
+      const cover = cv.error ? [] : sec('Suggested least (last 30 days)', `${(cv.data || []).length} items`,
         (cv.data || []).length
           ? h('ul', { class: 'list' }, cv.data.map((r) => h('li', {}, `${r.title || 'Untitled'}: shown ${r.shown}, tapped ${r.tapped}`)))
-          : h('p', { class: 'muted small' }, 'No published items yet.'),
-      ];
+          : h('p', { class: 'muted small' }, 'No published items yet.'));
       const groups = (o.groups || []).length
         ? h('ul', { class: 'list' }, o.groups.map((g) => h('li', {}, `Group ${g.id}: ${g.size} viewer${g.size === 1 ? '' : 's'}${g.tags?.length ? ' \u00b7 ' + g.tags.join(', ') : ''}`)))
         : h('p', { class: 'muted small' }, 'No groups yet. They appear once viewers have played a few items.');
@@ -89,9 +91,9 @@ export function suggestPanel() {
       box.replaceChildren(h('h3', {}, 'Suggestions'),
         h('p', { class: 'muted small' }, 'Tune how the engine reads viewers. These are aggregates: you never see who a group or a number belongs to.'),
         ...inputs.map((x) => x.row), h('div', { class: 'row' }, save, rebuild),
-        h('h4', {}, 'Taste groups'), o.built_at ? h('p', { class: 'muted small' }, `Last built ${new Date(o.built_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`) : null, groups,
-        h('h4', {}, 'Where suggestions are tapped'), surfaces,
-        h('h4', {}, 'How items are played'), items, ...cover,
+        ...sec('Taste groups', `${(o.groups || []).length}`, o.built_at ? h('p', { class: 'muted small' }, `Last built ${new Date(o.built_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`) : null, groups),
+        ...sec('Where suggestions are tapped', `${(o.surfaces || []).length} places`, surfaces),
+        ...sec('How items are played', `${(o.items || []).length} items`, items), ...cover,
         ...searchSection);
     } catch (e) {
       const missing = /suggest_overview|suggest_settings|schema cache|does not exist/i.test(String(e?.message || e));
