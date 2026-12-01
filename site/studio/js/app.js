@@ -7,14 +7,30 @@ import { startCapture, recoverOrphans, isRecording } from './recorder.js';
 import { h, fmtDur, fmtSize, fmtDate, extFor, toast, probeDuration, playButton, fileChip, popMenu, openModal, micIcon, dotsIcon, stopIcon, pencilIcon, tabIcon } from './ui.js';
 import { publishListView, itemView } from './publish.js';
 import { bakerView, openBakeModal } from './baker.js';
+import { liveListView, liveConsoleView } from './live.js';
+import { homeView } from './home.js';
+import { pickThumbnail } from './thumb-picker.js';
+import { putHero } from './api.js';
+import { sb } from '../../shared/supabase.js';
+import { CONFIG } from '../../shared/config.js';
+import { performanceView } from './performance.js';
+import { engine } from './live-engine.js';
+import { folderSupported, listFolders, addFolder, removeFolder, folderAllowed } from './console/myaudio.js';
+import { tagsSettingsPanel } from './tags-panel.js';
+import { suggestPanel } from './suggest-panel.js';
 
 const app = document.getElementById('app');
-const state = { tab: 'poems', poemId: null, itemId: null, prefill: {}, bake: null };
+// On a laptop (900px and wider) the app opens on the Home page and has no sidebar: Home, the "‹ Home" button and
+// the brand name lead to the other pages. On a phone nothing changes: the bottom tabs stay.
+const wide = window.matchMedia('(min-width: 900px)');
+const isLaptop = () => wide.matches;
+const state = { tab: isLaptop() ? 'home' : 'poems', poemId: null, itemId: null, prefill: {}, bake: null, liveId: null };
 let viewToken = 0;
 let editorFlush = null;
 let disposeView = null;
 let paintPill = null;
 let lastSeenSync = null;
+let homeBtn = null;
 
 const prefs = () => {
   try { return { raw: false, ...JSON.parse(localStorage.getItem('fabstudio.prefs') || '{}') }; }
@@ -43,9 +59,50 @@ async function deletePoem(id) {
   await softDelete('poems', id);
 }
 
+// Recordings made during a live belong to that live (its recap reads them). They are not poems, so they are
+// never turned into one. The live sessions say which captures they are; the answer is kept for offline starts.
+// Returns null when it cannot be known yet (offline and never fetched).
+async function liveCaptureIds() {
+  const KEY = 'fabstudio.livecaps';
+  const ids = new Set();
+  let known = false;
+  try { const raw = localStorage.getItem(KEY); if (raw !== null) { known = true; JSON.parse(raw).forEach((x) => ids.add(x)); } } catch { /* start fresh */ }
+  if (navigator.onLine) {
+    try {
+      const { data, error } = await sb.from('live_sessions').select('capture_id').not('capture_id', 'is', null);
+      if (!error) {
+        known = true;
+        for (const r of data || []) ids.add(r.capture_id);
+        localStorage.setItem(KEY, JSON.stringify([...ids]));
+      }
+    } catch { /* keep what is known */ }
+  }
+  return known ? ids : null;
+}
+
+// Earlier versions made an empty poem (no stanzas, titled "Recording <date>") from each live recording.
+// Those are removed, and the recording goes back to belonging only to its live.
+async function removeLiveRecordingPoems(liveIds) {
+  if (!liveIds.size) return;
+  const poems = (await db.poems.toArray()).filter((p) => !p.deletedAt && !(p.stanzas || []).length && !p.tuneId && (!(p.title || '').trim() || /^Recording /.test(p.title)));
+  let n = 0;
+  for (const p of poems) {
+    const caps = (await db.captures.where('poemId').equals(p.id).toArray()).filter((c) => !c.deletedAt);
+    if (!caps.length || !caps.every((c) => liveIds.has(c.id))) continue;
+    if ((await db.bakes.where('poemId').equals(p.id).toArray()).some((b) => !b.deletedAt)) continue;
+    for (const c of caps) await db.captures.update(c.id, { poemId: null, updatedAt: now(), dirty: 1 });
+    await softDelete('poems', p.id);
+    n++;
+  }
+  if (n) syncSoon();
+}
+
 // Recordings made before this layout (the old Ideas tab) get a poem each, so they are still reachable.
 async function migrateLooseRecordings() {
-  const loose = (await db.captures.toArray()).filter((c) => !c.deletedAt && c.status === 'done' && !c.poemId);
+  const liveIds = await liveCaptureIds();
+  if (!liveIds) return;   // cannot tell live recordings apart yet; try again at the next start
+  await removeLiveRecordingPoems(liveIds);
+  const loose = (await db.captures.toArray()).filter((c) => !c.deletedAt && c.status === 'done' && !c.poemId && !liveIds.has(c.id));
   for (const c of loose) {
     const pid = uid();
     const t = now();
@@ -54,6 +111,9 @@ async function migrateLooseRecordings() {
   }
   if (loose.length) syncSoon();
 }
+
+// A window made narrower than 900px while on Home or Performance (which have no phone tab) goes to Poems.
+wide.addEventListener?.('change', () => { if (!isLaptop() && (state.tab === 'home' || state.tab === 'performance') && !isRecording()) goTab('poems'); });
 
 /* ---------- boot ---------- */
 async function boot() {
@@ -66,6 +126,7 @@ async function boot() {
   armHistory();
   renderShell();
   startSyncLoop();
+  backfillColumns();
 }
 
 function renderLogin() {
@@ -83,7 +144,7 @@ function renderLogin() {
       try { await auth.signIn(email.value.trim(), pw.value); await boot(); }
       catch (x) { err.textContent = x.message || 'Sign-in failed.'; btn.disabled = false; }
     },
-  }, h('h1', {}, 'FabStudio'), h('p', { class: 'muted' }, 'Owner sign-in. After the first time, the app opens without internet.'), email, pw, err, btn);
+  }, h('img', { class: 'login-mark', src: '/studio/icons/logo-full.png', alt: '', width: 220, height: 150 }), h('h1', {}, 'FabStudio'), h('p', { class: 'muted' }, 'Owner sign-in. After the first time, the app opens without internet.'), email, pw, err, btn);
   app.replaceChildren(h('div', { class: 'login-wrap' }, form));
 }
 
@@ -94,9 +155,10 @@ function syncText(s) {
 
 function renderShell() {
   const pill = h('button', { class: 'pill', onclick: () => goTab('settings') });
-  const tabs = [['studio', 'Studio'], ['poems', 'Poems'], ['settings', 'Settings']];
+  homeBtn = h('button', { class: 'homebtn', type: 'button', hidden: true, onclick: () => goTab('home') }, '‹ Home');
+  const tabs = [['studio', 'Studio'], ['poems', 'Poems'], ['live', 'Live'], ['settings', 'Settings']];
   app.replaceChildren(
-    h('header', { class: 'bar' }, h('span', { class: 'brand' }, 'FabStudio'), pill),
+    h('header', { class: 'bar' }, h('span', { class: 'brand', role: 'img', 'aria-label': 'FabStudio', onclick: () => { if (isLaptop()) goTab('home'); } }, h('img', { class: 'brand-mark', src: '/studio/icons/fs-mark.png', alt: '', width: 48, height: 26 }), h('img', { class: 'brand-word', src: '/studio/icons/wordmark.png', alt: '', width: 132, height: 20 })), homeBtn, h('button', { class: 'onair-pill', id: 'onair', hidden: true, onclick: () => openLive(engine.s.itemId) }, '● On air'), pill),
     h('main', { id: 'view' }),
     h('nav', { class: 'tabs' }, tabs.map(([k, l]) => h('button', { 'data-tab': k, 'aria-label': l, onclick: () => goTab(k) }, tabIcon(k), h('span', {}, l)))),
   );
@@ -114,20 +176,28 @@ function renderShell() {
   };
   window.addEventListener('sync-state', paintPill);
   paintPill();
+  engine.on(() => {
+    const b = document.getElementById('onair');
+    if (b) b.hidden = !(engine.active && !(state.tab === 'live' && state.liveId));
+  });
   renderView();
 }
 
 function goTab(k) {
   if (isRecording()) return toast('Stop the recording first.');
   state.tab = k;
+  state.liveId = null;
   state.poemId = null;
   state.itemId = null;
   state.bake = null;
   renderView();
 }
-const openPoem = (id) => { state.tab = 'poems'; state.poemId = id; state.itemId = null; state.bake = null; renderView(); };
+const openLive = (id) => { state.tab = 'live'; state.liveId = id; state.poemId = null; state.itemId = null; state.bake = null; renderView(); };
+const openPoem = (id) => { state.tab = 'poems'; state.liveId = null; state.poemId = id; state.itemId = null; state.bake = null; renderView(); };
 const openItem = (id, prefill = {}) => { state.tab = 'studio'; state.itemId = id; state.prefill = prefill; state.poemId = null; state.bake = null; renderView(); };
 const nav = {
+  openLive,
+  liveList: () => { state.liveId = null; renderView(); },
   open: openItem,
   back: () => {
     if (backTo(STUDIO_LIST)) return;
@@ -140,17 +210,28 @@ const nav = {
 
 async function renderView() {
   const token = ++viewToken;
-  const builders = { poems: poemsView, studio: () => publishListView(nav), settings: settingsView };
-  const view = state.poemId ? await editorView(state.poemId)
-    : state.bake ? await bakerView({ poemId: state.bake.poemId, nav })
-    : state.itemId ? await itemView(state.itemId, nav, state.prefill)
-    : await (builders[state.tab] || poemsView)();
+  const builders = { poems: poemsView, studio: () => publishListView(nav), live: () => liveListView(nav), settings: settingsView, home: () => homeView(goTab), performance: () => performanceView(nav) };
+  let view;
+  try {
+    view = state.tab === 'live' && state.liveId ? await liveConsoleView(state.liveId, nav)
+      : state.poemId ? await editorView(state.poemId)
+      : state.bake ? await bakerView({ poemId: state.bake.poemId, nav })
+      : state.itemId ? await itemView(state.itemId, nav, state.prefill)
+      : await (builders[state.tab] || poemsView)();
+  } catch (e) {
+    // A screen that fails to build used to leave the old screen showing, with no sign of why. Now it says what went wrong.
+    console.error('[screen]', e);
+    view = h('section', { class: 'view' }, h('h2', {}, 'This screen could not open'),
+      h('p', { class: 'error' }, String(e?.message || e)),
+      h('p', { class: 'muted small' }, 'Your poems and recordings are safe. Tap another tab and come back, or send this message.'));
+  }
   if (token !== viewToken) { view._dispose?.(); return; }
   try { disposeView?.(); } catch { /* ignore */ }
   disposeView = view._dispose || null;
   editorFlush = view._flush || null;
   document.body.classList.toggle('baking', !!state.bake?.poemId);
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab));
+  if (homeBtn) homeBtn.hidden = state.tab === 'home';   // shown on laptops only (CSS)
   document.getElementById('view').replaceChildren(view);
   window.scrollTo(0, 0);
   recordNav();
@@ -161,8 +242,8 @@ async function renderView() {
 // through the screens instead of closing the app. On the first screen it does nothing.
 const STUDIO_LIST = { tab: 'studio', poemId: null, itemId: null, bake: null };
 const POEMS_LIST = { tab: 'poems', poemId: null, itemId: null, bake: null };
-const snapNow = () => ({ tab: state.tab, poemId: state.poemId, itemId: state.itemId, bake: state.bake ? { poemId: state.bake.poemId } : null });
-const keyOf = (s) => [s.tab, s.poemId || '', s.itemId || '', s.bake ? 'bake:' + (s.bake.poemId || '') : ''].join('|');
+const snapNow = () => ({ liveId: state.liveId, tab: state.tab, poemId: state.poemId, itemId: state.itemId, bake: state.bake ? { poemId: state.bake.poemId } : null });
+const keyOf = (s) => [s.liveId ? 'live:' + s.liveId : '', s.tab, s.poemId || '', s.itemId || '', s.bake ? 'bake:' + (s.bake.poemId || '') : ''].join('|');
 let historyReady = false;
 let trail = [];       // trail[i] is the screen shown by history entry i. Entry 0 is a guard behind the first screen.
 let at = 0;           // the history entry on show
@@ -241,7 +322,7 @@ window.addEventListener('popstate', async (e) => {
   const snap = st.snap;
   at = target;
   trail[at] = keyOf(snap);
-  Object.assign(state, { tab: snap.tab, poemId: snap.poemId, itemId: snap.itemId, bake: snap.bake, prefill: {} });
+  Object.assign(state, { liveId: snap.liveId || null, tab: snap.tab, poemId: snap.poemId, itemId: snap.itemId, bake: snap.bake, prefill: {} });
   renderView();
 });
 
@@ -323,7 +404,7 @@ async function poemsView() {
   return h('section', { class: 'view' },
     h('div', { class: 'toolbar' }, h('h2', {}, 'Poems')),
     rows.length
-      ? h('ul', { class: 'list' }, rows.map((p) => {
+      ? h('ul', { class: 'list poems-list' }, rows.map((p) => {
           const more = h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Poem actions' }, dotsIcon());
           more.onclick = (e) => {
             e.stopPropagation();
@@ -359,7 +440,19 @@ async function editorView(id) {
   const filesBox = h('div', { class: 'files' });
 
   // The page grows with the text, and a blank area below it always keeps the page scrollable.
-  const grow = () => { body.style.height = 'auto'; body.style.height = body.scrollHeight + 'px'; };
+  // The height is measured on a hidden copy of the box, so the real box is never collapsed while typing
+  // (collapsing it made the page jump on phones).
+  const ghost = h('textarea', { class: 'poem-body', 'aria-hidden': 'true', tabindex: '-1', readonly: true, style: 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;' });
+  const grow = () => {
+    ghost.style.width = body.getBoundingClientRect().width + 'px';
+    ghost.value = body.value;
+    ghost.style.height = 'auto';
+    const px = ghost.scrollHeight + 'px';
+    if (body.style.height !== px) body.style.height = px;
+  };
+  // A phone keyboard opening or closing fires "resize" too; only a change of width needs a new measure.
+  let lastW = 0;
+  const onResize = () => { const w = body.clientWidth; if (w === lastW) return; lastW = w; grow(); };
 
   let timer = null;
   const save = async () => {
@@ -377,13 +470,15 @@ async function editorView(id) {
   const queue = () => { status.textContent = 'Saving…'; clearTimeout(timer); timer = setTimeout(save, 800); };
   for (const el of [title, body]) { el.addEventListener('input', queue); el.addEventListener('blur', save); }
   body.addEventListener('input', grow);
-  window.addEventListener('resize', grow);
-  setTimeout(grow, 60);
+  window.addEventListener('resize', onResize);
+  setTimeout(() => { lastW = body.clientWidth; grow(); }, 60);
 
-  /* tune and voice recordings of this poem, shown under the title. Baked audio is not shown here: it is under Manage files. */
+  /* tune and voice recordings of this poem, shown under the title.
+     Baked audio and the voice recorded while baking are not shown here: they are under Manage files. */
   const fillFiles = async () => {
     const tune = tuneId ? await db.tunes.get(tuneId) : null;
-    const caps = (await db.captures.where('poemId').equals(id).toArray()).filter((c) => !c.deletedAt && c.status === 'done').sort(newest);
+    const bakedVoices = new Set((await db.bakes.where('poemId').equals(id).toArray()).map((b) => b.captureId).filter(Boolean));
+    const caps = (await db.captures.where('poemId').equals(id).toArray()).filter((c) => !c.deletedAt && c.status === 'done' && !bakedVoices.has(c.id)).sort(newest);
     const chips = [];
     if (tune && !tune.deletedAt) chips.push(fileChip({ label: tune.title || 'Tune', sub: fmtDur(tune.duration), getBlob: () => getBlob('tunes', tune), onDelete: removeTune }));
     for (const c of caps) chips.push(fileChip({ label: 'Voice', sub: fmtDur(c.duration), getBlob: () => getBlob('captures', c), onDelete: () => removeFile('captures', c.id, 'this recording') }));
@@ -517,11 +612,11 @@ async function editorView(id) {
 
   const el = h('section', { class: 'view editor' },
     h('div', { class: 'toolbar' }, h('button', { class: 'btn small', onclick: back }, '← Poems'), h('span', { class: 'grow status', style: 'text-align:right' }, status), h('span', { class: 'menuwrap' }, more)),
-    title, filesBox, body,
+    title, filesBox, body, ghost,
     h('div', { class: 'spacer', 'aria-hidden': 'true' }),
     fab);
   el._flush = save;
-  el._dispose = () => window.removeEventListener('resize', grow);
+  el._dispose = () => window.removeEventListener('resize', onResize);
   await fillFiles();
   return el;
 }
@@ -538,13 +633,72 @@ async function freeSpace() {
   toast(`Freed ${n} file${n === 1 ? '' : 's'}. They are still in the cloud.`);
 }
 
+// Once, after migration 008 is run: tell the server which posts have a drawn title card (the home page then
+// does not repeat their title).
+async function backfillColumns() {
+  try {
+    if (!navigator.onLine || localStorage.getItem('fabstudio.backfill.v2')) return;
+    const probe = await sb.from('published_items').select('thumb_kind').limit(1);
+    if (probe.error) return;   // the migrations are not run yet: try again next time
+    await db.items.toCollection().modify((r) => {
+      let touch = false;
+      if (r.remote && r.thumbKind) touch = true;
+      if (touch) { r.dirty = 1; r.updatedAt = now(); }
+    });
+    localStorage.setItem('fabstudio.backfill.v2', '1');
+    syncSoon();
+  } catch { /* try again next time */ }
+}
+
+async function heroPictures() {
+  const panel = h('div', { class: 'panel' }, h('h3', {}, 'Home page pictures'));
+  if (!navigator.onLine) return panel.append(h('p', { class: 'muted small' }, 'Needs internet.')), panel;
+  const { data, error } = await sb.from('hero_images').select('slot,key,updated_at').order('slot');
+  if (error) return panel.append(h('p', { class: 'muted small' }, 'Run migration 008_home_hero_thumbs.sql in Supabase first.')), panel;
+  const by = new Map((data || []).map((r) => [r.slot, r]));
+  const full = by.size >= 7;
+  const grid = h('div', { class: 'hero-slots' });
+  const url = (k) => `${CONFIG.API_BASE}/public/${k}`;
+  for (let slot = 1; slot <= 7; slot++) {
+    const cur = by.get(slot);
+    const set = async () => {
+      const r = await pickThumbnail({ imageOnly: true, guides: true, heading: `Home picture ${slot}` });
+      if (!r) return;
+      try {
+        toast('Uploading…');
+        const key = await putHero(slot, r.blob);
+        const { error: e2 } = await sb.from('hero_images').upsert({ slot, key, updated_at: new Date().toISOString() }, { onConflict: 'slot' });
+        if (e2) throw e2;
+        toast('Saved.'); renderView();
+      } catch (e) { toast('Could not save: ' + (e.message || e)); }
+    };
+    const remove = async () => {
+      if (!confirm(`Remove picture ${slot}?`)) return;
+      const { error: e2 } = await sb.from('hero_images').delete().eq('slot', slot);
+      if (e2) return toast(e2.message);
+      renderView();
+    };
+    grid.append(h('div', { class: 'hero-slot' },
+      cur ? h('img', { src: url(cur.key), alt: `Home picture ${slot}`, loading: 'lazy' }) : h('div', { class: 'hero-empty' }, String(slot)),
+      h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: set }, cur ? 'Replace' : 'Add'),
+        cur && !full ? h('button', { class: 'lnk', type: 'button', onclick: remove }, 'Remove') : null)));
+  }
+  panel.append(h('p', { class: 'muted small' }, `${by.size} of 7 pictures. One is shown on the home page each day, in turn.${full ? ' All 7 are used, so they can only be replaced.' : ''}`), grid);
+  return panel;
+}
+
+// Settings must open at once, also on a phone with a slow or stalled connection: nothing here is allowed to wait for
+// long. A lookup that takes more than a moment gives its fallback, and the network panels fill in when they arrive.
+const soon = (promise, ms, fallback) => Promise.race([Promise.resolve(promise).catch(() => fallback), new Promise((r) => setTimeout(() => r(fallback), ms))]);
+
 async function settingsView() {
-  const owner = await auth.ownerInfo();
+  const owner = await soon(auth.ownerInfo(), 1500, null);
   const p = prefs();
   const s = getSyncState();
-  const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
-  const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : false;
+  const est = navigator.storage?.estimate ? await soon(navigator.storage.estimate(), 1500, null) : null;
+  const persisted = navigator.storage?.persisted ? await soon(navigator.storage.persisted(), 1500, false) : false;
   const raw = h('input', { type: 'checkbox', checked: p.raw, onchange: () => setPrefs({ raw: raw.checked }) });
+  const allowDl = h('input', { type: 'checkbox', checked: p.allowDownload !== false, onchange: () => { setPrefs({ allowDownload: allowDl.checked }); toast('Saved.'); } });
 
   const pw = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Password' });
   const reauth = s.state === 'auth'
@@ -553,6 +707,27 @@ async function settingsView() {
           try { await auth.signIn(owner.email, pw.value); syncNow(); renderView(); } catch (e) { toast(e.message || 'Sign-in failed.'); }
         } }, 'Sign in'))
     : null;
+
+  // The laptop folders for live audio files (the same list as the Music dropdown in the live console).
+  // Files are read in place; only the browser's handle to each folder is kept.
+  const folders = await soon(listFolders(), 1500, []);
+  const allowed = new Map();
+  for (const f of folders) allowed.set(f.id, await soon(folderAllowed(f.handle), 1500, false));
+  const folderRows = folders.map((f) => h('div', { class: 'row folder-row' },
+    h('span', { class: 'grow' }, f.name, allowed.get(f.id) ? '' : h('span', { class: 'muted small' }, ' (needs Allow)')),
+    allowed.get(f.id) ? null : h('button', { class: 'btn small', type: 'button', onclick: async () => { await folderAllowed(f.handle, true); renderView(); } }, 'Allow'),
+    h('button', { class: 'btn small danger', type: 'button', onclick: async () => { if (window.confirm(`Remove "${f.name}" from this list? The files are not touched.`)) { await removeFolder(f.id); renderView(); } } }, 'Remove')));
+  // The home page hero: up to 7 pictures, one shown per day. Once all 7 are used they can only be replaced.
+  // (It needs the network, so it fills in when it arrives instead of holding the page back.)
+  const heroPanel = h('div', { class: 'panel' }, h('h3', {}, 'Home page pictures'), h('p', { class: 'muted small' }, 'Loading…'));
+  heroPictures().then((panel) => heroPanel.replaceWith(panel))
+    .catch((e) => heroPanel.replaceChildren(h('h3', {}, 'Home page pictures'), h('p', { class: 'error small' }, 'Could not load: ' + (e?.message || e))));
+
+  const folderPanel = h('div', { class: 'panel' }, h('h3', {}, 'Audio folders'),
+    !folderSupported() ? h('p', { class: 'muted small' }, 'Choosing a folder needs Chrome or Edge on a laptop.')
+      : [folders.length ? h('div', {}, ...folderRows) : h('p', {}, 'No folder chosen yet.'),
+        h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async () => { try { await addFolder(); renderView(); } catch { /* cancelled */ } } }, folders.length ? 'Add folder' : 'Browse folder')),
+        h('p', { class: 'muted small' }, 'Files are read in place and never copied or moved. After the browser restarts, tap Allow once for each folder (here, or in the live console Music list).')]);
 
   const pct = est?.quota ? Math.min(100, Math.round((est.usage / est.quota) * 100)) : 0;
   return h('section', { class: 'view' },
@@ -572,6 +747,13 @@ async function settingsView() {
       h('p', {}, 'Cloud (R2): not set up yet'),
       h('progress', { max: 100, value: 0 }),
       h('p', { class: 'muted small' }, 'Cloud usage will show here once it is configured.')),
+    heroPanel,
+    tagsSettingsPanel(),
+    suggestPanel(),
+    h('div', { class: 'panel' }, h('h3', {}, 'Publishing defaults'),
+      h('label', { class: 'row check' }, allowDl, h('span', {}, 'Allow download on new items')),
+      h('p', { class: 'muted small' }, 'This is only the starting choice for new items on this device. Each item has its own Allow download switch, in the New item form and on its page.')),
+    folderPanel,
     h('div', { class: 'panel' }, h('h3', {}, 'Recording'),
       h('label', { class: 'row check' }, raw, h('span', {}, 'Raw audio (turn off voice processing). Use with your soundcard or music.')),
       h('p', { class: 'muted small' }, 'The microphone is chosen by your phone: an external one when it is connected, otherwise the built-in one.')),
