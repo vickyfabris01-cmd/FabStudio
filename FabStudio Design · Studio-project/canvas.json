@@ -1,0 +1,1492 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1000,
+      "title": "Studio · Home · Laptop · Light"
+    },
+    {
+      "file": "Home-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 820,
+      "h": 1180,
+      "title": "Studio · Home · Tablet · Light"
+    },
+    {
+      "file": "Home-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Studio · Home · Phone · Light"
+    },
+    {
+      "file": "Home-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 1300,
+      "w": 1440,
+      "h": 1000,
+      "title": "Studio · Home · Laptop · Dark"
+    },
+    {
+      "file": "Home-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 1300,
+      "w": 820,
+      "h": 1180,
+      "title": "Studio · Home · Tablet · Dark"
+    },
+    {
+      "file": "Home-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 1300,
+      "w": 390,
+      "h": 844,
+      "title": "Studio · Home · Phone · Dark"
+    },
+    {
+      "file": "SignIn-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 3100,
+      "w": 1440,
+      "h": 700,
+      "title": "Studio · Sign-in · Laptop · Light"
+    },
+    {
+      "file": "SignIn-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 3100,
+      "w": 820,
+      "h": 700,
+      "title": "Studio · Sign-in · Tablet · Light"
+    },
+    {
+      "file": "SignIn-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 3100,
+      "w": 390,
+      "h": 844,
+      "title": "Studio · Sign-in · Phone · Light"
+    },
+    {
+      "file": "SignIn-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 4064,
+      "w": 1440,
+      "h": 700,
+      "title": "Studio · Sign-in · Laptop · Dark"
+    },
+    {
+      "file": "SignIn-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 4064,
+      "w": 820,
+      "h": 700,
+      "title": "Studio · Sign-in · Tablet · Dark"
+    },
+    {
+      "file": "SignIn-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 4064,
+      "w": 390,
+      "h": 844,
+      "title": "Studio · Sign-in · Phone · Dark"
+    },
+    {
+      "file": "Poems-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 5328,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Poems · Laptop · Light"
+    },
+    {
+      "file": "Poems-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 5328,
+      "w": 820,
+      "h": 736,
+      "title": "Studio · Poems · Tablet · Light"
+    },
+    {
+      "file": "Poems-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 5328,
+      "w": 390,
+      "h": 860,
+      "title": "Studio · Poems · Phone · Light"
+    },
+    {
+      "file": "Poems-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 6308,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Poems · Laptop · Dark"
+    },
+    {
+      "file": "Poems-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 6308,
+      "w": 820,
+      "h": 736,
+      "title": "Studio · Poems · Tablet · Dark"
+    },
+    {
+      "file": "Poems-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 6308,
+      "w": 390,
+      "h": 860,
+      "title": "Studio · Poems · Phone · Dark"
+    },
+    {
+      "file": "PoemEditor-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 7588,
+      "w": 1440,
+      "h": 1010,
+      "title": "Studio · Poem editor · Laptop · Light"
+    },
+    {
+      "file": "PoemEditor-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 7588,
+      "w": 820,
+      "h": 1526,
+      "title": "Studio · Poem editor · Tablet · Light"
+    },
+    {
+      "file": "PoemEditor-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 7588,
+      "w": 390,
+      "h": 1565,
+      "title": "Studio · Poem editor · Phone · Light"
+    },
+    {
+      "file": "PoemEditor-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 9273,
+      "w": 1440,
+      "h": 1010,
+      "title": "Studio · Poem editor · Laptop · Dark"
+    },
+    {
+      "file": "PoemEditor-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 9273,
+      "w": 820,
+      "h": 1526,
+      "title": "Studio · Poem editor · Tablet · Dark"
+    },
+    {
+      "file": "PoemEditor-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 9273,
+      "w": 390,
+      "h": 1565,
+      "title": "Studio · Poem editor · Phone · Dark"
+    },
+    {
+      "file": "Bake-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 11258,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Bake · Laptop · Light"
+    },
+    {
+      "file": "Bake-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 11258,
+      "w": 820,
+      "h": 1322,
+      "title": "Studio · Bake · Tablet · Light"
+    },
+    {
+      "file": "Bake-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 11258,
+      "w": 390,
+      "h": 1484,
+      "title": "Studio · Bake · Phone · Light"
+    },
+    {
+      "file": "Bake-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 12862,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Bake · Laptop · Dark"
+    },
+    {
+      "file": "Bake-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 12862,
+      "w": 820,
+      "h": 1322,
+      "title": "Studio · Bake · Tablet · Dark"
+    },
+    {
+      "file": "Bake-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 12862,
+      "w": 390,
+      "h": 1484,
+      "title": "Studio · Bake · Phone · Dark"
+    },
+    {
+      "file": "Posts-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 14766,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Posts · Laptop · Light"
+    },
+    {
+      "file": "Posts-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 14766,
+      "w": 820,
+      "h": 700,
+      "title": "Studio · Posts · Tablet · Light"
+    },
+    {
+      "file": "Posts-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 14766,
+      "w": 390,
+      "h": 844,
+      "title": "Studio · Posts · Phone · Light"
+    },
+    {
+      "file": "Posts-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 15743,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Posts · Laptop · Dark"
+    },
+    {
+      "file": "Posts-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 15743,
+      "w": 820,
+      "h": 700,
+      "title": "Studio · Posts · Tablet · Dark"
+    },
+    {
+      "file": "Posts-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 15743,
+      "w": 390,
+      "h": 844,
+      "title": "Studio · Posts · Phone · Dark"
+    },
+    {
+      "file": "NewItem-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 17020,
+      "w": 1440,
+      "h": 1183,
+      "title": "Studio · New item · Laptop · Light"
+    },
+    {
+      "file": "NewItem-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 17020,
+      "w": 820,
+      "h": 1291,
+      "title": "Studio · New item · Tablet · Light"
+    },
+    {
+      "file": "NewItem-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 17020,
+      "w": 390,
+      "h": 1524,
+      "title": "Studio · New item · Phone · Light"
+    },
+    {
+      "file": "NewItem-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 18664,
+      "w": 1440,
+      "h": 1183,
+      "title": "Studio · New item · Laptop · Dark"
+    },
+    {
+      "file": "NewItem-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 18664,
+      "w": 820,
+      "h": 1291,
+      "title": "Studio · New item · Tablet · Dark"
+    },
+    {
+      "file": "NewItem-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 18664,
+      "w": 390,
+      "h": 1524,
+      "title": "Studio · New item · Phone · Dark"
+    },
+    {
+      "file": "ItemPage-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 20608,
+      "w": 1440,
+      "h": 866,
+      "title": "Studio · Item page · Laptop · Light"
+    },
+    {
+      "file": "ItemPage-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 20608,
+      "w": 820,
+      "h": 1224,
+      "title": "Studio · Item page · Tablet · Light"
+    },
+    {
+      "file": "ItemPage-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 20608,
+      "w": 390,
+      "h": 1219,
+      "title": "Studio · Item page · Phone · Light"
+    },
+    {
+      "file": "ItemPage-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 21952,
+      "w": 1440,
+      "h": 866,
+      "title": "Studio · Item page · Laptop · Dark"
+    },
+    {
+      "file": "ItemPage-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 21952,
+      "w": 820,
+      "h": 1224,
+      "title": "Studio · Item page · Tablet · Dark"
+    },
+    {
+      "file": "ItemPage-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 21952,
+      "w": 390,
+      "h": 1219,
+      "title": "Studio · Item page · Phone · Dark"
+    },
+    {
+      "file": "Live-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 23596,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Live · Laptop · Light"
+    },
+    {
+      "file": "Live-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 23596,
+      "w": 820,
+      "h": 792,
+      "title": "Studio · Live · Tablet · Light"
+    },
+    {
+      "file": "Live-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 23596,
+      "w": 390,
+      "h": 854,
+      "title": "Studio · Live · Phone · Light"
+    },
+    {
+      "file": "Live-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 24573,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Live · Laptop · Dark"
+    },
+    {
+      "file": "Live-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 24573,
+      "w": 820,
+      "h": 792,
+      "title": "Studio · Live · Tablet · Dark"
+    },
+    {
+      "file": "Live-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 24573,
+      "w": 390,
+      "h": 854,
+      "title": "Studio · Live · Phone · Dark"
+    },
+    {
+      "file": "LiveConsole-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 25850,
+      "w": 1440,
+      "h": 914,
+      "title": "Studio · Live console · Laptop · Light"
+    },
+    {
+      "file": "LiveConsole-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 25850,
+      "w": 820,
+      "h": 914,
+      "title": "Studio · Live console · Tablet · Light"
+    },
+    {
+      "file": "LiveConsole-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 25850,
+      "w": 390,
+      "h": 1348,
+      "title": "Studio · Live console · Phone · Light"
+    },
+    {
+      "file": "LiveConsole-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 27318,
+      "w": 1440,
+      "h": 914,
+      "title": "Studio · Live console · Laptop · Dark"
+    },
+    {
+      "file": "LiveConsole-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 27318,
+      "w": 820,
+      "h": 914,
+      "title": "Studio · Live console · Tablet · Dark"
+    },
+    {
+      "file": "LiveConsole-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 27318,
+      "w": 390,
+      "h": 1348,
+      "title": "Studio · Live console · Phone · Dark"
+    },
+    {
+      "file": "LiveRecap-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 29086,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Live recap · Laptop · Light"
+    },
+    {
+      "file": "LiveRecap-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 29086,
+      "w": 820,
+      "h": 1192,
+      "title": "Studio · Live recap · Tablet · Light"
+    },
+    {
+      "file": "LiveRecap-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 29086,
+      "w": 390,
+      "h": 1270,
+      "title": "Studio · Live recap · Phone · Light"
+    },
+    {
+      "file": "LiveRecap-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 30476,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Live recap · Laptop · Dark"
+    },
+    {
+      "file": "LiveRecap-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 30476,
+      "w": 820,
+      "h": 1192,
+      "title": "Studio · Live recap · Tablet · Dark"
+    },
+    {
+      "file": "LiveRecap-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 30476,
+      "w": 390,
+      "h": 1270,
+      "title": "Studio · Live recap · Phone · Dark"
+    },
+    {
+      "file": "Performance-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 32166,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Performance · Laptop · Light"
+    },
+    {
+      "file": "Performance-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 32166,
+      "w": 820,
+      "h": 999,
+      "title": "Studio · Performance · Tablet · Light"
+    },
+    {
+      "file": "Performance-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 32166,
+      "w": 390,
+      "h": 1143,
+      "title": "Studio · Performance · Phone · Light"
+    },
+    {
+      "file": "Performance-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 33429,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Performance · Laptop · Dark"
+    },
+    {
+      "file": "Performance-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 33429,
+      "w": 820,
+      "h": 999,
+      "title": "Studio · Performance · Tablet · Dark"
+    },
+    {
+      "file": "Performance-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 33429,
+      "w": 390,
+      "h": 1143,
+      "title": "Studio · Performance · Phone · Dark"
+    },
+    {
+      "file": "Settings-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 34992,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Settings · Laptop · Light"
+    },
+    {
+      "file": "Settings-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 34992,
+      "w": 820,
+      "h": 1254,
+      "title": "Studio · Settings · Tablet · Light"
+    },
+    {
+      "file": "Settings-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 34992,
+      "w": 390,
+      "h": 1246,
+      "title": "Studio · Settings · Phone · Light"
+    },
+    {
+      "file": "Settings-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 36366,
+      "w": 1440,
+      "h": 857,
+      "title": "Studio · Settings · Laptop · Dark"
+    },
+    {
+      "file": "Settings-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 36366,
+      "w": 820,
+      "h": 1254,
+      "title": "Studio · Settings · Tablet · Dark"
+    },
+    {
+      "file": "Settings-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 36366,
+      "w": 390,
+      "h": 1246,
+      "title": "Studio · Settings · Phone · Dark"
+    },
+    {
+      "file": "PubHome-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 38320,
+      "w": 1440,
+      "h": 1729,
+      "title": "Public · Public home · Laptop · Light"
+    },
+    {
+      "file": "PubHome-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 38320,
+      "w": 820,
+      "h": 2316,
+      "title": "Public · Public home · Tablet · Light"
+    },
+    {
+      "file": "PubHome-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 38320,
+      "w": 390,
+      "h": 3370,
+      "title": "Public · Public home · Phone · Light"
+    },
+    {
+      "file": "PubHome-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 41810,
+      "w": 1440,
+      "h": 1729,
+      "title": "Public · Public home · Laptop · Dark"
+    },
+    {
+      "file": "PubHome-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 41810,
+      "w": 820,
+      "h": 2316,
+      "title": "Public · Public home · Tablet · Dark"
+    },
+    {
+      "file": "PubHome-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 41810,
+      "w": 390,
+      "h": 3370,
+      "title": "Public · Public home · Phone · Dark"
+    },
+    {
+      "file": "PubSearchHistory-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 45600,
+      "w": 1440,
+      "h": 700,
+      "title": "Public · Search · history · Laptop · Light"
+    },
+    {
+      "file": "PubSearchHistory-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 45600,
+      "w": 820,
+      "h": 700,
+      "title": "Public · Search · history · Tablet · Light"
+    },
+    {
+      "file": "PubSearchHistory-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 45600,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Search · history · Phone · Light"
+    },
+    {
+      "file": "PubSearchHistory-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 46564,
+      "w": 1440,
+      "h": 700,
+      "title": "Public · Search · history · Laptop · Dark"
+    },
+    {
+      "file": "PubSearchHistory-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 46564,
+      "w": 820,
+      "h": 700,
+      "title": "Public · Search · history · Tablet · Dark"
+    },
+    {
+      "file": "PubSearchHistory-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 46564,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Search · history · Phone · Dark"
+    },
+    {
+      "file": "PubSearchResults-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 47828,
+      "w": 1440,
+      "h": 917,
+      "title": "Public · Search · results · Laptop · Light"
+    },
+    {
+      "file": "PubSearchResults-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 47828,
+      "w": 820,
+      "h": 1244,
+      "title": "Public · Search · results · Tablet · Light"
+    },
+    {
+      "file": "PubSearchResults-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 47828,
+      "w": 390,
+      "h": 2040,
+      "title": "Public · Search · results · Phone · Light"
+    },
+    {
+      "file": "PubSearchResults-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 49988,
+      "w": 1440,
+      "h": 917,
+      "title": "Public · Search · results · Laptop · Dark"
+    },
+    {
+      "file": "PubSearchResults-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 49988,
+      "w": 820,
+      "h": 1244,
+      "title": "Public · Search · results · Tablet · Dark"
+    },
+    {
+      "file": "PubSearchResults-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 49988,
+      "w": 390,
+      "h": 2040,
+      "title": "Public · Search · results · Phone · Dark"
+    },
+    {
+      "file": "PubItem-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 52448,
+      "w": 1440,
+      "h": 1208,
+      "title": "Public · Item page · Laptop · Light"
+    },
+    {
+      "file": "PubItem-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 52448,
+      "w": 820,
+      "h": 999,
+      "title": "Public · Item page · Tablet · Light"
+    },
+    {
+      "file": "PubItem-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 52448,
+      "w": 390,
+      "h": 1423,
+      "title": "Public · Item page · Phone · Light"
+    },
+    {
+      "file": "PubItem-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 54094,
+      "w": 1440,
+      "h": 1208,
+      "title": "Public · Item page · Laptop · Dark"
+    },
+    {
+      "file": "PubItem-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 54094,
+      "w": 820,
+      "h": 999,
+      "title": "Public · Item page · Tablet · Dark"
+    },
+    {
+      "file": "PubItem-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 54094,
+      "w": 390,
+      "h": 1423,
+      "title": "Public · Item page · Phone · Dark"
+    },
+    {
+      "file": "PubLiveUpcoming-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 56040,
+      "w": 1440,
+      "h": 700,
+      "title": "Public · Live · upcoming · Laptop · Light"
+    },
+    {
+      "file": "PubLiveUpcoming-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 56040,
+      "w": 820,
+      "h": 700,
+      "title": "Public · Live · upcoming · Tablet · Light"
+    },
+    {
+      "file": "PubLiveUpcoming-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 56040,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Live · upcoming · Phone · Light"
+    },
+    {
+      "file": "PubLiveUpcoming-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 57004,
+      "w": 1440,
+      "h": 700,
+      "title": "Public · Live · upcoming · Laptop · Dark"
+    },
+    {
+      "file": "PubLiveUpcoming-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 57004,
+      "w": 820,
+      "h": 700,
+      "title": "Public · Live · upcoming · Tablet · Dark"
+    },
+    {
+      "file": "PubLiveUpcoming-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 57004,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Live · upcoming · Phone · Dark"
+    },
+    {
+      "file": "PubLiveOnAir-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 58268,
+      "w": 1440,
+      "h": 900,
+      "title": "Public · Live · on air · Laptop · Light"
+    },
+    {
+      "file": "PubLiveOnAir-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 58268,
+      "w": 820,
+      "h": 1100,
+      "title": "Public · Live · on air · Tablet · Light"
+    },
+    {
+      "file": "PubLiveOnAir-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 58268,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Live · on air · Phone · Light"
+    },
+    {
+      "file": "PubLiveOnAir-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 59488,
+      "w": 1440,
+      "h": 900,
+      "title": "Public · Live · on air · Laptop · Dark"
+    },
+    {
+      "file": "PubLiveOnAir-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 59488,
+      "w": 820,
+      "h": 1100,
+      "title": "Public · Live · on air · Tablet · Dark"
+    },
+    {
+      "file": "PubLiveOnAir-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 59488,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Live · on air · Phone · Dark"
+    },
+    {
+      "file": "PubLiveEnded-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 60746,
+      "w": 1440,
+      "h": 889,
+      "title": "Public · Live · ended · Laptop · Light"
+    },
+    {
+      "file": "PubLiveEnded-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 60746,
+      "w": 820,
+      "h": 783,
+      "title": "Public · Live · ended · Tablet · Light"
+    },
+    {
+      "file": "PubLiveEnded-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 60746,
+      "w": 390,
+      "h": 1134,
+      "title": "Public · Live · ended · Phone · Light"
+    },
+    {
+      "file": "PubLiveEnded-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 62391,
+      "w": 1440,
+      "h": 889,
+      "title": "Public · Live · ended · Laptop · Dark"
+    },
+    {
+      "file": "PubLiveEnded-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 62391,
+      "w": 820,
+      "h": 783,
+      "title": "Public · Live · ended · Tablet · Dark"
+    },
+    {
+      "file": "PubLiveEnded-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 62391,
+      "w": 390,
+      "h": 1134,
+      "title": "Public · Live · ended · Phone · Dark"
+    },
+    {
+      "file": "PubProfile-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 66564,
+      "w": 1440,
+      "h": 967,
+      "title": "Public · Profile · Laptop · Light"
+    },
+    {
+      "file": "PubProfile-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 66564,
+      "w": 820,
+      "h": 963,
+      "title": "Public · Profile · Tablet · Light"
+    },
+    {
+      "file": "PubProfile-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 66564,
+      "w": 390,
+      "h": 936,
+      "title": "Public · Profile · Phone · Light"
+    },
+    {
+      "file": "PubProfile-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 67701,
+      "w": 1440,
+      "h": 967,
+      "title": "Public · Profile · Laptop · Dark"
+    },
+    {
+      "file": "PubProfile-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 67701,
+      "w": 820,
+      "h": 963,
+      "title": "Public · Profile · Tablet · Dark"
+    },
+    {
+      "file": "PubProfile-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 67701,
+      "w": 390,
+      "h": 936,
+      "title": "Public · Profile · Phone · Dark"
+    },
+    {
+      "file": "PubSignIn-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 69138,
+      "w": 1440,
+      "h": 825,
+      "title": "Public · Sign in · Laptop · Light"
+    },
+    {
+      "file": "PubSignIn-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 69138,
+      "w": 820,
+      "h": 821,
+      "title": "Public · Sign in · Tablet · Light"
+    },
+    {
+      "file": "PubSignIn-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 69138,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Sign in · Phone · Light"
+    },
+    {
+      "file": "PubSignIn-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 70102,
+      "w": 1440,
+      "h": 825,
+      "title": "Public · Sign in · Laptop · Dark"
+    },
+    {
+      "file": "PubSignIn-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 70102,
+      "w": 820,
+      "h": 821,
+      "title": "Public · Sign in · Tablet · Dark"
+    },
+    {
+      "file": "PubSignIn-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 70102,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Sign in · Phone · Dark"
+    },
+    {
+      "file": "PubCreateAccount-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 71366,
+      "w": 1440,
+      "h": 883,
+      "title": "Public · Create account · Laptop · Light"
+    },
+    {
+      "file": "PubCreateAccount-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 71366,
+      "w": 820,
+      "h": 879,
+      "title": "Public · Create account · Tablet · Light"
+    },
+    {
+      "file": "PubCreateAccount-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 71366,
+      "w": 390,
+      "h": 874,
+      "title": "Public · Create account · Phone · Light"
+    },
+    {
+      "file": "PubCreateAccount-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 72369,
+      "w": 1440,
+      "h": 883,
+      "title": "Public · Create account · Laptop · Dark"
+    },
+    {
+      "file": "PubCreateAccount-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 72369,
+      "w": 820,
+      "h": 879,
+      "title": "Public · Create account · Tablet · Dark"
+    },
+    {
+      "file": "PubCreateAccount-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 72369,
+      "w": 390,
+      "h": 874,
+      "title": "Public · Create account · Phone · Dark"
+    },
+    {
+      "file": "PubPolicies-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 73672,
+      "w": 1440,
+      "h": 804,
+      "title": "Public · Rights and policies · Laptop · Light"
+    },
+    {
+      "file": "PubPolicies-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 73672,
+      "w": 820,
+      "h": 800,
+      "title": "Public · Rights and policies · Tablet · Light"
+    },
+    {
+      "file": "PubPolicies-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 73672,
+      "w": 390,
+      "h": 888,
+      "title": "Public · Rights and policies · Phone · Light"
+    },
+    {
+      "file": "PubPolicies-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 74680,
+      "w": 1440,
+      "h": 804,
+      "title": "Public · Rights and policies · Laptop · Dark"
+    },
+    {
+      "file": "PubPolicies-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 74680,
+      "w": 820,
+      "h": 800,
+      "title": "Public · Rights and policies · Tablet · Dark"
+    },
+    {
+      "file": "PubPolicies-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 74680,
+      "w": 390,
+      "h": 888,
+      "title": "Public · Rights and policies · Phone · Dark"
+    },
+    {
+      "file": "PubOffline-Laptop-Light.dc.html",
+      "x": 0,
+      "y": 75988,
+      "w": 1440,
+      "h": 700,
+      "title": "Public · Offline · Laptop · Light"
+    },
+    {
+      "file": "PubOffline-Tablet-Light.dc.html",
+      "x": 1520,
+      "y": 75988,
+      "w": 820,
+      "h": 700,
+      "title": "Public · Offline · Tablet · Light"
+    },
+    {
+      "file": "PubOffline-Phone-Light.dc.html",
+      "x": 2420,
+      "y": 75988,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Offline · Phone · Light"
+    },
+    {
+      "file": "PubOffline-Laptop-Dark.dc.html",
+      "x": 0,
+      "y": 76952,
+      "w": 1440,
+      "h": 700,
+      "title": "Public · Offline · Laptop · Dark"
+    },
+    {
+      "file": "PubOffline-Tablet-Dark.dc.html",
+      "x": 1520,
+      "y": 76952,
+      "w": 820,
+      "h": 700,
+      "title": "Public · Offline · Tablet · Dark"
+    },
+    {
+      "file": "PubOffline-Phone-Dark.dc.html",
+      "x": 2420,
+      "y": 76952,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Offline · Phone · Dark"
+    },
+    {
+      "file": "PubLiveOnAir-PhoneKeyboard-Light.dc.html",
+      "x": 2890,
+      "y": 58268,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Live · on air · Phone with keyboard · Light"
+    },
+    {
+      "file": "PubLiveOnAir-PhoneKeyboard-Dark.dc.html",
+      "x": 2890,
+      "y": 59488,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Live · on air · Phone with keyboard · Dark"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "t1",
+      "x": 0,
+      "y": -260,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Home",
+      "kind": "title1"
+    },
+    {
+      "id": "n_SignIn",
+      "x": 0,
+      "y": 2840,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Sign-in",
+      "kind": "title1"
+    },
+    {
+      "id": "n_Poems",
+      "x": 0,
+      "y": 5068,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Poems",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PoemEditor",
+      "x": 0,
+      "y": 7328,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Poem editor",
+      "kind": "title1"
+    },
+    {
+      "id": "n_Bake",
+      "x": 0,
+      "y": 10998,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Bake",
+      "kind": "title1"
+    },
+    {
+      "id": "n_Posts",
+      "x": 0,
+      "y": 14506,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Posts",
+      "kind": "title1"
+    },
+    {
+      "id": "n_NewItem",
+      "x": 0,
+      "y": 16760,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · New item",
+      "kind": "title1"
+    },
+    {
+      "id": "n_ItemPage",
+      "x": 0,
+      "y": 20348,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Item page",
+      "kind": "title1"
+    },
+    {
+      "id": "n_Live",
+      "x": 0,
+      "y": 23336,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Live",
+      "kind": "title1"
+    },
+    {
+      "id": "n_LiveConsole",
+      "x": 0,
+      "y": 25590,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Live console",
+      "kind": "title1"
+    },
+    {
+      "id": "n_LiveRecap",
+      "x": 0,
+      "y": 28826,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Live recap",
+      "kind": "title1"
+    },
+    {
+      "id": "n_Performance",
+      "x": 0,
+      "y": 31906,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Performance",
+      "kind": "title1"
+    },
+    {
+      "id": "n_Settings",
+      "x": 0,
+      "y": 34732,
+      "w": 240,
+      "maxW": 2810,
+      "text": "STUDIO · Settings",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubHome",
+      "x": 0,
+      "y": 38060,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Public home",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubSearchHistory",
+      "x": 0,
+      "y": 45340,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Search · history",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubSearchResults",
+      "x": 0,
+      "y": 47568,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Search · results",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubItem",
+      "x": 0,
+      "y": 52188,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Item page",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubLiveUpcoming",
+      "x": 0,
+      "y": 55780,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Live · upcoming",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubLiveOnAir",
+      "x": 0,
+      "y": 58008,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Live · on air",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubLiveEnded",
+      "x": 0,
+      "y": 60486,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Live · ended",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubProfile",
+      "x": 0,
+      "y": 66304,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Profile",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubSignIn",
+      "x": 0,
+      "y": 68878,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Sign in",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubCreateAccount",
+      "x": 0,
+      "y": 71106,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Create account",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubPolicies",
+      "x": 0,
+      "y": 73412,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Rights and policies",
+      "kind": "title1"
+    },
+    {
+      "id": "n_PubOffline",
+      "x": 0,
+      "y": 75728,
+      "w": 240,
+      "maxW": 2810,
+      "text": "PUBLIC · Offline",
+      "kind": "title1"
+    },
+    {
+      "id": "note-bhlyh6",
+      "x": 1648,
+      "y": 52634,
+      "w": 240,
+      "text": "This design favours only mobile screen, not for tablet and desktop. adjust the tablet and desktop."
+    },
+    {
+      "id": "note-swxc0k",
+      "x": 1722,
+      "y": 59173,
+      "w": 240,
+      "text": "there should be no footer in the live, the comment text area should sit in the bottom, for mobile it should adjust with the keyboard."
+    },
+    {
+      "id": "note-k96yne",
+      "x": 1692,
+      "y": 60964,
+      "w": 240,
+      "text": "there is no recap at all, avoid this. Instead suggest other published videos should be shown and user picks one."
+    },
+    {
+      "id": "note-q1lpbo",
+      "x": 1764,
+      "y": 61172,
+      "w": 240,
+      "text": "these are very large for tablet and desktop, adjust the video cards."
+    },
+    {
+      "id": "note-y01z9p",
+      "x": 1762,
+      "y": 64706,
+      "w": 240,
+      "text": "There is no replay, thus this page should not stand"
+    },
+    {
+      "id": "note-ecx5g2",
+      "x": 1830,
+      "y": 66980,
+      "w": 240,
+      "text": "This history should follow the design of the history in the feed page. same layout."
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}
