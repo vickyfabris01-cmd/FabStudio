@@ -25,7 +25,7 @@ export async function mobileHomeView(api) {
   const quick = h('div', { class: 'm-quick' }, [
     ['New poem', () => pencilIcon(24), () => api.newPoem()],
     ['Record', () => micIcon(24), () => fab.click()],
-    ['Bake a poem', () => tabIcon('studio', 24), () => nav.bake()],
+    ['Bake a poem', () => tabIcon('bake', 24), () => nav.bake()],
     ['Upload', () => uploadIcon(24), () => api.upload()],
   ].map(([label, icon, fn]) => h('button', { class: 'm-qs', type: 'button', onclick: fn }, h('span', { class: 'm-qi' }, icon()), label)));
 
@@ -36,7 +36,7 @@ export async function mobileHomeView(api) {
   const last = poems[0];
   const contRows = [
     last ? row({ icon: 'poems', title: poemName(last), sub: `Poem, edited ${fmtDate(last.updatedAt)}`, onclick: () => api.openPoem(last.id) }) : null,
-    drafts.length ? row({ icon: 'studio', title: `${drafts.length} draft${drafts.length === 1 ? '' : 's'}`, sub: 'Waiting in Studio', onclick: () => go('studio') }) : null,
+    drafts.length ? row({ icon: 'posts', title: `${drafts.length} draft${drafts.length === 1 ? '' : 's'}`, sub: 'Waiting in Studio', onclick: () => go('studio') }) : null,
   ].filter(Boolean);
 
   const tile = (label) => { const v = h('b', {}, '–'); return { v, el: h('button', { class: 'm-stat', type: 'button', onclick: () => go('performance') }, h('span', { class: 'muted small' }, label), v) }; };
@@ -56,8 +56,15 @@ export async function mobileHomeView(api) {
     ? h('div', { class: 'm-posts' }, posts.map((r) => h('button', { class: 'm-post', type: 'button', onclick: () => nav.open(r.id) }, thumb(r), h('span', { class: 'm-pt' }, r.title || 'Untitled'))))
     : h('p', { class: 'muted small' }, 'Published posts show up here.');
 
+  // Capture an idea (new in the redesign): the typed text becomes a new poem, saved the same way the editor saves one.
+  const idea = h('textarea', { rows: 3, placeholder: 'Jot a line, a stanza, a title…', 'aria-label': 'Capture an idea' });
+  const keep = h('button', { class: 'btn primary small', type: 'button' }, 'Save as poem');
+  keep.onclick = async () => { keep.disabled = true; try { if (await api.captureIdea(idea.value)) idea.value = ''; else toast('Write something first.'); } finally { keep.disabled = false; } };
+  const capture = h('div', { class: 'm-capture card' }, h('b', {}, 'Capture an idea'), idea, h('div', { class: 'row' }, h('span', { class: 'muted small grow' }, 'Saved on this device first.'), keep));
+
   const el = h('section', { class: 'view m-home' },
     h('div', { class: 'toolbar' }, h('h2', {}, 'Home')),
+    capture,
     h('p', { class: 'm-lb muted small' }, 'Quick starts'), quick,
     contRows.length ? group('Continue', ...contRows) : null,
     h('p', { class: 'm-lb muted small' }, 'Stats'), h('div', { class: 'm-stats' }, tViews.el, tPosts.el, tLives.el, tAcc.el),
@@ -72,10 +79,11 @@ export function moreView({ go }) {
   return h('section', { class: 'view m-more' },
     h('div', { class: 'toolbar' }, h('h2', {}, 'More')),
     group('Make',
-      row({ icon: 'studio', title: 'Studio', sub: 'Bake, upload and publish', onclick: () => go('studio') }),
+      row({ icon: 'bake', title: 'Bake', sub: 'Record a poem over its music', onclick: () => go('bake') }),
       row({ icon: 'live', title: 'Live', sub: 'Lives and their recaps', onclick: () => go('live') })),
     group('Insight', row({ icon: 'performance', title: 'Performance', sub: 'Views, accounts and lives', onclick: () => go('performance') })),
-    group('App', row({ icon: 'settings', title: 'Settings', sub: 'Sync, tags and suggestions', onclick: () => go('settings') })));
+    group('App', row({ icon: 'site', title: 'Site', sub: 'Open the public pages', onclick: () => go('site') }),
+      row({ icon: 'settings', title: 'Settings', sub: 'Sync, tags and suggestions', onclick: () => go('settings') })));
 }
 
 /* ---------- Tags: the list ---------- */

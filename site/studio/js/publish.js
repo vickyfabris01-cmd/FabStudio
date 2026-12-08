@@ -426,14 +426,14 @@ async function untaggedNote(box, all, nav) {
 
 export async function publishListView(nav) {
   const all = (await db.items.toArray()).filter((r) => r.kind !== 'live').sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-  const rows = all.filter((r) => (listFilter === 'published' ? r.status === 'published' : listFilter === 'drafts' ? r.status !== 'published' : true));
+  const rows = all.filter((r) => (listFilter === 'published' ? r.status === 'published' : listFilter === 'drafts' ? r.status !== 'published' : listFilter === 'audio' ? r.kind === 'audio' : listFilter === 'video' ? r.kind === 'video' : true));
   const stats = new Map(); // item id -> its stat icons
   const lines = new Map(); // item id -> its status line
   const ends = new Map();  // item id -> the badge that shows the percentage while publishing
   const agos = [];         // status lines that count time ("1 min ago") and are redrawn now and then
   const act = async (fn) => { try { if (await fn()) nav.refresh(); } catch (e) { toast(e.message || String(e)); } };
 
-  const filters = h('div', { class: 'filters' }, [['all', 'All'], ['drafts', 'Drafts'], ['published', 'Published']].map(([k, l]) =>
+  const filters = h('div', { class: 'filters' }, [['all', 'All'], ['audio', 'Audio'], ['video', 'Video'], ['drafts', 'Drafts'], ['published', 'Published']].map(([k, l]) =>
     h('button', { class: 'fchip' + (listFilter === k ? ' on' : ''), type: 'button', onclick: () => { listFilter = k; nav.refresh(); } }, l)));
 
   const selBar = selectBar(picked, {
@@ -535,8 +535,8 @@ export async function publishListView(nav) {
   const tagNote = h('div', { class: 'panel', hidden: true });
   const live = h('button', { class: 'iconbtn mic', type: 'button', 'aria-label': 'Go live (coming later)', onclick: () => toast('Going live comes in a later phase.') }, micIcon(22));
   const el = h('section', { class: 'view' },
-    h('div', { class: 'toolbar' }, h('h2', {}, 'Studio'),
-      h('div', { class: 'row' }, live, window.matchMedia('(min-width: 900px)').matches ? h('button', { class: 'btn primary', onclick: () => nav.bake() }, 'Bake') : null)),
+    h('div', { class: 'toolbar' }, h('h2', {}, 'Posts'),
+      h('div', { class: 'row' }, live, h('button', { class: 'btn primary', onclick: () => nav.bake() }, 'Bake'))),
     filters, tagNote, selBar.el, list, upload);
   untaggedNote(tagNote, all, nav);
 
@@ -585,7 +585,7 @@ export async function itemView(id, nav, prefill = {}) {
     h('label', { class: 'row check' }, reactions, h('span', {}, 'Allow reactions')),
     h('label', { class: 'row check' }, allowDl, h('span', {}, 'Allow download')));
 
-  const back = h('button', { class: 'btn small', onclick: () => nav.back() }, '← Studio');
+  const back = h('button', { class: 'btn small', onclick: () => nav.back() }, '← Posts');
   const root = h('section', { class: 'view' }, h('div', { class: 'toolbar' }, back));
 
   /* new item: choose source, thumbnail, details, then save as draft */
@@ -1167,7 +1167,7 @@ async function existingView(first, nav) {
   paintScene();
   paintActions();
   setThumb();
-  const toolbar = h('div', { class: 'toolbar' }, h('button', { class: 'btn small', type: 'button', onclick: () => nav.back() }, '← Studio'),
+  const toolbar = h('div', { class: 'toolbar' }, h('button', { class: 'btn small', type: 'button', onclick: () => nav.back() }, '← Posts'),
     h('button', { class: 'btn small primary', type: 'button', onclick: openEdit }, 'Edit'));
   if (window.matchMedia('(min-width: 900px)').matches) {
     // Laptop: two columns, 2 to 1. What listeners get (the audio and video screens, then what is said about it) on the

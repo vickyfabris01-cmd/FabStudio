@@ -21,13 +21,13 @@ import { suggestPanel } from './suggest-panel.js';
 import { mobileHomeView, moreView, row, group, subHeader, tagsListView, tagDetailView } from './mobile.js';
 
 const app = document.getElementById('app');
-// On a laptop (900px and wider) the app opens on the Home page and has no sidebar: Home, the "‹ Home" button and
-// the brand name lead to the other pages. On a phone the bottom nav has three items: Poems, Home and More
-// (More holds Studio, Live, Performance and Settings).
-const wide = window.matchMedia('(min-width: 900px)');
+// Redesign (2026-12): tablets and laptops (700px and wider) get a sidebar: Home, Poems, Bake, Live, then Posts,
+// Performance, Site and Settings. On a phone the bottom nav has four items: Poems, Home, Posts and More
+// (More holds Bake, Live, Performance and Settings).
+const wide = window.matchMedia('(min-width: 700px)');
 const isLaptop = () => wide.matches;
 const state = { tab: 'home', poemId: null, itemId: null, prefill: {}, bake: null, liveId: null, sub: null };
-const MORE_TABS = ['studio', 'live', 'performance', 'settings'];   // pages that live inside More on a phone
+const MORE_TABS = ['live', 'performance', 'settings'];   // pages that live inside More on a phone
 let viewToken = 0;
 let editorFlush = null;
 let disposeView = null;
@@ -159,11 +159,20 @@ function renderShell() {
   const pill = h('button', { class: 'pill', onclick: () => goTab('settings') });
   homeBtn = h('button', { class: 'homebtn', type: 'button', hidden: true, onclick: () => goTab('home') }, '‹ Home');
   moreBtn = h('button', { class: 'morebtn', type: 'button', hidden: true, onclick: () => { if (!backTo(MORE_ROOT)) goTab('more'); } }, '‹ More');
-  const tabs = [['poems', 'Poems'], ['home', 'Home'], ['more', 'More']];
+  // Phone bottom nav (Poems, Home, Posts, More) and the sidebar for tablets and laptops (CSS shows one set).
+  const phoneTabs = [['poems', 'Poems'], ['home', 'Home'], ['studio', 'Posts'], ['more', 'More']];
+  const sideTabs = [['group', 'CREATE'], ['home', 'Home'], ['poems', 'Poems'], ['bake', 'Bake'], ['live', 'Live'],
+    ['group', 'MANAGE'], ['studio', 'Posts'], ['performance', 'Performance'], ['site', 'Site'], ['settings', 'Settings']];
+  const tabBtn = ([k, l], cls) => (k === 'group'
+    ? h('div', { class: 'side-grp' }, l)
+    : h('button', { class: cls, 'data-tab': k, 'aria-label': l, type: 'button', onclick: () => goTab(k) }, tabIcon(k === 'studio' ? 'posts' : k), h('span', {}, l)));
+  const brand = (cls) => h('span', { class: cls, role: 'img', 'aria-label': 'FabStudio', onclick: () => { if (isLaptop()) goTab('home'); } },
+    h('img', { class: 'brand-mark', src: '/studio/icons/fs-mark.png', alt: '', width: 48, height: 26 }),
+    h('img', { class: 'brand-word', src: '/studio/icons/wordmark.png', alt: '', width: 132, height: 20 }));
   app.replaceChildren(
-    h('header', { class: 'bar' }, h('span', { class: 'brand', role: 'img', 'aria-label': 'FabStudio', onclick: () => { if (isLaptop()) goTab('home'); } }, h('img', { class: 'brand-mark', src: '/studio/icons/fs-mark.png', alt: '', width: 48, height: 26 }), h('img', { class: 'brand-word', src: '/studio/icons/wordmark.png', alt: '', width: 132, height: 20 })), homeBtn, moreBtn, h('button', { class: 'onair-pill', id: 'onair', hidden: true, onclick: () => openLive(engine.s.itemId) }, '● On air'), pill),
+    h('header', { class: 'bar' }, brand('brand'), homeBtn, moreBtn, h('button', { class: 'onair-pill', id: 'onair', hidden: true, onclick: () => openLive(engine.s.itemId) }, '● On air'), pill),
     h('main', { id: 'view' }),
-    h('nav', { class: 'tabs' }, tabs.map(([k, l]) => h('button', { 'data-tab': k, 'aria-label': l, onclick: () => goTab(k) }, tabIcon(k), h('span', {}, l)))),
+    h('nav', { class: 'tabs' }, brand('brand side-brand'), phoneTabs.map((t) => tabBtn(t, 'tab-phone')), sideTabs.map((t) => tabBtn(t, 'tab-side'))),
   );
   if (paintPill) window.removeEventListener('sync-state', paintPill);
   paintPill = () => {
@@ -188,7 +197,8 @@ function renderShell() {
 
 function goTab(k) {
   if (isRecording()) return toast('Stop the recording first.');
-  state.tab = k;
+  if (k === 'site') { window.open('/', '_blank', 'noopener'); return; }   // Site: the public pages, in a new tab
+  if (k === 'bake') return nav.bake();  state.tab = k;
   state.sub = null;
   state.liveId = null;
   state.poemId = null;
@@ -212,17 +222,27 @@ const nav = {
   pickBake: (id) => { state.bake = { poemId: id }; renderView(); },
 };
 
+// Capture an idea (new in the redesign): the typed text becomes a new poem, saved the same way the editor saves one.
+async function captureIdea(text) {
+  const stanzas = String(text || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  if (!stanzas.length) return false;
+  const t = now();
+  await db.poems.put({ id: uid(), title: '', stanzas, tuneId: null, tuneVolume: 0.5, createdAt: t, updatedAt: t, dirty: 1 });
+  syncSoon();
+  toast('Saved as a new poem.');
+  return true;
+}
 const newPoem = () => { if (isRecording()) return toast('Stop the recording first.'); openPoem(uid()); };
 // What the phone Home needs from this file.
 const phoneApi = {
-  go: goTab, nav, db, poemName, openPoem, newPoem,
+  go: goTab, nav, db, poemName, openPoem, newPoem, captureIdea,
   makeRecFab: () => recFab(() => uid(), onPoemRecorded),
   upload: async () => { await goTab('studio'); document.querySelector('.fab[aria-label="Upload audio or video"]')?.click(); },
 };
 
 async function renderView() {
   const token = ++viewToken;
-  const builders = { poems: poemsView, studio: () => publishListView(nav), live: () => liveListView(nav), settings: settingsView, home: () => (isLaptop() ? homeView(goTab) : mobileHomeView(phoneApi)), more: () => moreView({ go: goTab }), performance: () => performanceView(nav) };
+  const builders = { poems: poemsView, studio: () => publishListView(nav), live: () => liveListView(nav), settings: settingsView, home: () => (isLaptop() ? homeView(phoneApi) : mobileHomeView(phoneApi)), more: () => moreView({ go: goTab }), performance: () => performanceView(nav) };
   let view;
   try {
     view = state.tab === 'live' && state.liveId ? await liveConsoleView(state.liveId, nav)
@@ -242,8 +262,10 @@ async function renderView() {
   disposeView = view._dispose || null;
   editorFlush = view._flush || null;
   document.body.classList.toggle('baking', !!state.bake?.poemId);
-  const lit = MORE_TABS.includes(state.tab) ? 'more' : state.tab;   // More stays lit on the pages inside it
-  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === lit));
+  const here = state.bake ? 'bake' : state.tab;
+  const lit = (MORE_TABS.includes(here) || here === 'bake') ? 'more' : here;   // More stays lit on the pages inside it (phone)
+  document.querySelectorAll('.tabs .tab-phone').forEach((b) => b.classList.toggle('on', b.dataset.tab === lit));
+  document.querySelectorAll('.tabs .tab-side').forEach((b) => b.classList.toggle('on', b.dataset.tab === here));
   if (homeBtn) homeBtn.hidden = state.tab === 'home';   // shown on laptops only (CSS)
   // "‹ More" on the first screen of a page opened from More (phones only, CSS)
   if (moreBtn) moreBtn.hidden = !(MORE_TABS.includes(state.tab) && !state.poemId && !state.itemId && !state.bake && !state.liveId && !state.sub);
@@ -420,28 +442,46 @@ async function poemsView() {
     class: 'fab pen', type: 'button', 'aria-label': 'New poem',
     onclick: () => newPoem(),
   }, pencilIcon(24));
+  // Status is worked out from what already exists (nothing new is stored): Published = an item made from the poem is
+  // published, Baked = the poem has a bake, otherwise Draft.
+  const bakedIds = new Set((await db.bakes.toArray()).filter((b) => !b.deletedAt && b.poemId).map((b) => b.poemId));
+  const pubIds = new Set((await db.items.toArray()).filter((i) => !i.deletedAt && i.status === 'published' && i.poemId).map((i) => i.poemId));
+  const statusOf = (p) => (pubIds.has(p.id) ? 'published' : bakedIds.has(p.id) ? 'baked' : 'draft');
+  const LABEL = { draft: 'Draft', baked: 'Baked', published: 'Published' };
+  let filter = 'all';
+  const listEl = h('ul', { class: 'list poems-list' });
+  const chips = h('div', { class: 'seg chips' });
+  const paintList = () => {
+    chips.replaceChildren(...[['all', 'All'], ['draft', 'Drafts'], ['baked', 'Baked'], ['published', 'Published']].map(([k, l]) =>
+      h('button', { class: 'chip' + (filter === k ? ' on' : ''), type: 'button', onclick: () => { filter = k; paintList(); } }, l)));
+    const shown = rows.filter((p) => filter === 'all' || statusOf(p) === filter);
+    listEl.replaceChildren(...shown.map((p) => {
+      const more = h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Poem actions' }, dotsIcon());
+      more.onclick = (e) => {
+        e.stopPropagation();
+        popMenu(more, [
+          { label: 'Open', onclick: () => openPoem(p.id) },
+          { label: 'Delete poem', danger: true, onclick: async () => {
+            if (isRecording()) return toast('Stop the recording first.');
+            if (!confirm('Delete this poem with its recordings and baked audio?')) return;
+            await deletePoem(p.id);
+            renderView();
+          } },
+        ]);
+      };
+      return h('li', { class: 'item', onclick: () => openPoem(p.id) },
+        h('div', { class: 'grow' }, h('div', { class: 'title' }, poemName(p)), h('div', { class: 'sub' }, `${p.stanzas?.length || 0} stanzas, edited ${fmtDate(p.updatedAt)}`)),
+        h('span', { class: 'badge st-' + statusOf(p) }, LABEL[statusOf(p)]),
+        h('span', { class: 'dot', 'data-pending': p.dirty ? '1' : '0', title: p.dirty ? 'Waiting to sync' : 'Synced' }),
+        h('span', { class: 'menuwrap' }, more));
+    }));
+    if (!shown.length && rows.length) listEl.append(h('li', { class: 'empty' }, 'No poems here yet.'));
+  };
+  paintList();
   return h('section', { class: 'view' },
-    h('div', { class: 'toolbar' }, h('h2', {}, 'Poems')),
+    h('div', { class: 'toolbar' }, h('h2', {}, 'Poems'), h('button', { class: 'btn primary', type: 'button', onclick: () => newPoem() }, 'New poem')),
     rows.length
-      ? h('ul', { class: 'list poems-list' }, rows.map((p) => {
-          const more = h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Poem actions' }, dotsIcon());
-          more.onclick = (e) => {
-            e.stopPropagation();
-            popMenu(more, [
-              { label: 'Open', onclick: () => openPoem(p.id) },
-              { label: 'Delete poem', danger: true, onclick: async () => {
-                if (isRecording()) return toast('Stop the recording first.');
-                if (!confirm('Delete this poem with its recordings and baked audio?')) return;
-                await deletePoem(p.id);
-                renderView();
-              } },
-            ]);
-          };
-          return h('li', { class: 'item', onclick: () => openPoem(p.id) },
-            h('div', { class: 'grow' }, h('div', { class: 'title' }, poemName(p)), h('div', { class: 'sub' }, `${p.stanzas?.length || 0} stanzas, edited ${fmtDate(p.updatedAt)}`)),
-            h('span', { class: 'dot', 'data-pending': p.dirty ? '1' : '0', title: p.dirty ? 'Waiting to sync' : 'Synced' }),
-            h('span', { class: 'menuwrap' }, more));
-        }))
+      ? h('div', {}, chips, listEl)
       : h('p', { class: 'empty' }, 'No poems yet. Tap the pen and start writing, or tap the red button and speak. It saves whenever you pause.'),
     pen, fab);
 }
@@ -456,7 +496,10 @@ async function editorView(id) {
   const body = h('textarea', { class: 'poem-body', placeholder: 'Write here. Leave a blank line between stanzas.', 'aria-label': 'Poem text' });
   body.value = (base.stanzas || []).join('\n\n');
   const status = h('span', { class: 'status' }, existing ? 'Saved' : '');
-  const filesBox = h('div', { class: 'files' });
+  const voiceBox = h('div', { class: 'files' });
+  const tuneBox = h('div', { class: 'files' });
+  const stanzaN = h('b', {}, '0');
+  const stateEl = h('span', { class: 'badge st-draft' }, 'Draft');
 
   // The page grows with the text, and a blank area below it always keeps the page scrollable.
   // The height is measured on a hidden copy of the box, so the real box is never collapsed while typing
@@ -488,6 +531,9 @@ async function editorView(id) {
   };
   const queue = () => { status.textContent = 'Saving…'; clearTimeout(timer); timer = setTimeout(save, 800); };
   for (const el of [title, body]) { el.addEventListener('input', queue); el.addEventListener('blur', save); }
+  const countStanzas = () => { stanzaN.textContent = String(body.value.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).length); };
+  countStanzas();
+  body.addEventListener('input', countStanzas);
   body.addEventListener('input', grow);
   window.addEventListener('resize', onResize);
   setTimeout(() => { lastW = body.clientWidth; grow(); }, 60);
@@ -498,10 +544,18 @@ async function editorView(id) {
     const tune = tuneId ? await db.tunes.get(tuneId) : null;
     const bakedVoices = new Set((await db.bakes.where('poemId').equals(id).toArray()).map((b) => b.captureId).filter(Boolean));
     const caps = (await db.captures.where('poemId').equals(id).toArray()).filter((c) => !c.deletedAt && c.status === 'done' && !bakedVoices.has(c.id)).sort(newest);
-    const chips = [];
-    if (tune && !tune.deletedAt) chips.push(fileChip({ label: tune.title || 'Tune', sub: fmtDur(tune.duration), getBlob: () => getBlob('tunes', tune), onDelete: removeTune }));
-    for (const c of caps) chips.push(fileChip({ label: 'Voice', sub: fmtDur(c.duration), getBlob: () => getBlob('captures', c), onDelete: () => removeFile('captures', c.id, 'this recording') }));
-    filesBox.replaceChildren(...chips);
+    const tuneChips = [];
+    const voiceChips = [];
+    if (tune && !tune.deletedAt) tuneChips.push(fileChip({ label: tune.title || 'Tune', sub: fmtDur(tune.duration), getBlob: () => getBlob('tunes', tune), onDelete: removeTune }));
+    for (const c of caps) voiceChips.push(fileChip({ label: 'Voice', sub: fmtDur(c.duration), getBlob: () => getBlob('captures', c), onDelete: () => removeFile('captures', c.id, 'this recording') }));
+    voiceBox.replaceChildren(...voiceChips);
+    tuneBox.replaceChildren(...tuneChips);
+    // The poem's status is worked out from what exists (nothing new is stored).
+    const isPub = (await db.items.toArray()).some((i) => !i.deletedAt && i.status === 'published' && i.poemId === id);
+    const isBaked = (await db.bakes.where('poemId').equals(id).toArray()).some((b) => !b.deletedAt);
+    const st = isPub ? 'published' : isBaked ? 'baked' : 'draft';
+    stateEl.className = 'badge st-' + st;
+    stateEl.textContent = { draft: 'Draft', baked: 'Baked', published: 'Published' }[st];
   };
   async function removeFile(table, fid, what) {
     if (!confirm(`Delete ${what}?`)) return;
@@ -629,9 +683,29 @@ async function editorView(id) {
     { label: 'Delete poem', danger: true, onclick: del },
   ]);
 
+  // Bake this poem (new button in the redesign; it opens the baking console with this poem chosen, after saving).
+  const bakeThis = async () => {
+    if (isRecording()) return toast('Stop the recording first.');
+    await save();
+    state.tab = 'studio'; state.liveId = null; state.poemId = null; state.itemId = null; state.bake = { poemId: id };
+    renderView();
+  };
+  const side = h('aside', { class: 'ed-side' },
+    h('section', { class: 'card ed-card' }, h('h3', {}, 'Voice'), voiceBox,
+      h('button', { class: 'btn soft', type: 'button', onclick: () => fab.click() }, 'Record')),
+    h('section', { class: 'card ed-card' }, h('h3', {}, 'Background music'), tuneBox,
+      h('button', { class: 'btn soft', type: 'button', onclick: chooseTune }, 'Upload background music')),
+    h('section', { class: 'card ed-card' }, h('h3', {}, 'Poem'),
+      h('div', { class: 'ed-kv' }, h('span', { class: 'muted' }, 'Stanzas'), stanzaN),
+      h('div', { class: 'ed-kv' }, h('span', { class: 'muted' }, 'Status'), stateEl),
+      h('button', { class: 'btn primary', type: 'button', onclick: bakeThis }, 'Bake this poem'),
+      h('button', { class: 'btn', type: 'button', onclick: manageFiles }, 'Manage files'),
+      h('button', { class: 'btn danger', type: 'button', onclick: del }, 'Delete poem')));
   const el = h('section', { class: 'view editor' },
-    h('div', { class: 'toolbar' }, h('button', { class: 'btn small', onclick: back }, '← Poems'), h('span', { class: 'grow status', style: 'text-align:right' }, status), h('span', { class: 'menuwrap' }, more)),
-    title, filesBox, body, ghost,
+    h('div', { class: 'toolbar' }, h('button', { class: 'btn small', onclick: back }, '← Poems'), h('span', { class: 'grow status', style: 'text-align:right' }, status), h('span', { class: 'menuwrap' }, more), h('button', { class: 'btn primary small', type: 'button', onclick: back }, 'Done')),
+    h('div', { class: 'ed-grid' },
+      h('div', { class: 'ed-main' }, title, body, ghost),
+      side),
     h('div', { class: 'spacer', 'aria-hidden': 'true' }),
     fab);
   el._flush = save;

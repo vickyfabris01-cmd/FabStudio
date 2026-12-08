@@ -1,9 +1,9 @@
 // FabStudio service worker: makes the app open offline.
 // Files are served from cache instantly and refreshed in the background,
 // so a new deploy shows up on the second open. Bump CACHE only to force a full reset.
-const CACHE = 'fabstudio-shell-v23';
+const CACHE = 'fabstudio-shell-v24';
 const SHELL = [
-  '/studio/', '/studio/index.html', '/studio/manifest.webmanifest', '/studio/css/studio.css',
+  '/studio/', '/studio/index.html', '/studio/manifest.webmanifest', '/studio/css/studio.css', '/studio/css/redesign.css',
   '/studio/js/app.js', '/studio/js/db.js', '/studio/js/ui.js', '/studio/js/auth.js', '/studio/js/api.js',
   '/studio/js/sync.js', '/studio/js/recorder.js', '/studio/js/mixer.js', '/studio/js/baker.js', '/studio/js/publish.js', '/studio/js/publisher.js', '/studio/js/thumbs.js', '/studio/js/live.js', '/studio/js/live-engine.js', '/studio/js/live-audio.js',
   '/studio/js/console/header.js', '/studio/js/console/stats.js', '/studio/js/console/reading.js', '/studio/js/console/myaudio.js', '/studio/js/console/deck.js', '/studio/js/console/source.js', '/studio/js/console/chatfeed.js', '/studio/js/console/settings-modal.js', '/studio/js/console/recap.js', '/studio/js/console/webm-cut.js', '/studio/js/console/playlist.js', '/studio/js/home.js', '/studio/js/performance.js', '/studio/js/stats-data.js', '/studio/js/thumb-picker.js', '/studio/js/select.js', '/shared/live-socket.js', '/shared/sfu.js', '/shared/live-settings.js', '/shared/youtube-id.js', '/studio/js/youtube.js', '/shared/dl-name.js',

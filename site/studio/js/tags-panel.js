@@ -192,18 +192,27 @@ export function itemTagsPanel({ id, getItem, onChange }) {
     const chips = ids.map(find).filter(Boolean).map((t) => h('span', { class: 'tg-chip' }, `${t.name}`,
       h('button', { type: 'button', 'aria-label': `Remove ${t.name}`, onclick: () => commit(ids.filter((x) => x !== t.id)) }, '×')));
     if (getItem?.()?.lyricsAvailable) chips.push(h('span', { class: 'tg-chip locked', title: 'Set by the Lyrics available switch' }, 'Lyrics'));
+    // One group per tag type, every tag a checkbox: tick several in one go, nothing closes between ticks.
     const picks = cat.types.map((type) => {
-      const free = type.tags.filter((t) => !t.system && !ids.includes(t.id)).sort(byName);
-      const sel = h('select', { 'aria-label': `Add a ${type.name} tag`, disabled: !free.length },
-        h('option', { value: '' }, free.length ? `Add a ${type.name.toLowerCase()} tag…` : `${type.name}: none left`),
-        free.map((t) => h('option', { value: t.id }, t.name)));
-      sel.onchange = () => { if (sel.value) commit([...ids, sel.value]); };
-      return sel;
+      const all = type.tags.filter((t) => !t.system).sort(byName);
+      const n = all.filter((t) => ids.includes(t.id)).length;
+      const boxes = all.map((t) => {
+        const cb = h('input', { type: 'checkbox', checked: ids.includes(t.id), 'aria-label': t.name });
+        cb.onchange = async () => {
+          const next = cb.checked ? [...new Set([...ids, t.id])] : ids.filter((x) => x !== t.id);
+          cb.disabled = true;
+          try { await commit(next); } catch (e) { cb.checked = !cb.checked; cb.disabled = false; toast(e.message || String(e)); }
+        };
+        return h('label', { class: 'tg-opt' }, cb, h('span', {}, t.name));
+      });
+      return h('details', { class: 'tg-group', open: n > 0 || cat.types.length === 1 },
+        h('summary', {}, type.name, n ? h('span', { class: 'tg-n' }, String(n)) : null),
+        all.length ? h('div', { class: 'tg-opts' }, boxes) : h('p', { class: 'muted small' }, `No ${type.name.toLowerCase()} tags yet.`));
     });
     box.replaceChildren(h('h3', {}, 'Tags'),
       chips.length ? h('div', { class: 'tg-chips' }, chips) : h('p', { class: 'error small' }, 'No tags yet. An item needs at least one before it can be published or updated.'),
       h('div', { class: 'tg-picks' }, picks),
-      h('p', { class: 'muted small' }, 'Pick from the lists. New tags and renaming are in Settings.'));
+      h('p', { class: 'muted small' }, 'Tick as many as fit, in any group. New tags and renaming are in Settings.'));
   }
   (async () => {
     [cat, ids] = await Promise.all([loadCatalog(), itemTagIds(id)]);

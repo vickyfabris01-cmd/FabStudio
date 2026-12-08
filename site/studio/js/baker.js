@@ -14,15 +14,7 @@ import { downloadName, extOf } from '../../shared/dl-name.js';
 import { readingPane } from './console/reading.js';
 import { engine } from './live-engine.js';
 
-// Baking is done on a laptop (a screen at least 900px wide), where the sound card gives a proper mix. A phone can
-// still publish, edit and delete everything that was baked.
-const isLaptop = () => window.matchMedia('(min-width: 900px)').matches;
-function laptopOnlyView(nav) {
-  return h('section', { class: 'view' },
-    h('div', { class: 'toolbar' }, h('button', { class: 'btn small', type: 'button', onclick: () => nav.back() }, '← Studio')),
-    h('h2', {}, 'Bake on a laptop'),
-    h('p', { class: 'muted' }, 'Baking records the mix from your sound card, and needs a laptop for a good result. Open the Studio on your laptop to bake. Baked audio already made shows up here, and you can publish, edit or delete it from your phone.'));
-}
+// Baking records the mix from the sound card. Redesign decision (2026-12-08): the console opens on phone, tablet and laptop.
 const bakePrefs = () => { try { return JSON.parse(localStorage.getItem('fabstudio.bake') || '{}'); } catch { return {}; } };
 const saveBakePrefs = (p) => { try { localStorage.setItem('fabstudio.bake', JSON.stringify({ ...bakePrefs(), ...p })); } catch { /* ignore */ } };
 const poemName = (p) => p.title || (p.stanzas?.[0] || '').split('\n')[0] || 'Untitled';
@@ -32,7 +24,7 @@ const clock = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 
 // Same pieces as the live console: header row, sound strip, reading pane (poem, tune, play row) and the right-hand
 // pane. Here the right-hand pane starts empty and shows the take once it is saved.
 export async function bakerView({ poemId, nav }) {
-  if (!isLaptop()) return laptopOnlyView(nav);
+  // Redesign decision (2026-12-08): the baking console opens on phone and tablet as well as the laptop.
   if (engine.active) { toast('A live is on air. End it before baking.'); nav.back(); return h('section', { class: 'view' }); }
 
   const root = h('div', { class: 'console baking-console' });
@@ -59,7 +51,7 @@ export async function bakerView({ poemId, nav }) {
   const back = h('button', { class: 'btn small', type: 'button', onclick: () => {
     if (recording || saving) return toast('Stop the recording first.');
     leave();
-  } }, '‹ Studio');
+  } }, '‹ Posts');
   const head = h('div', { class: 'card c-head' },
     h('div', { class: 'row c-headrow' }, back, h('div', { class: 'grow' }, src.el), status, timer, rec, done));
   const barTitle = h('span', { class: 'bar-title', style: 'cursor:default' });

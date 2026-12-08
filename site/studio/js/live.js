@@ -224,7 +224,7 @@ export async function liveConsoleView(itemId, nav) {
   const header = consoleHeader({ engine, nav, itemId, openSettings: () => openSettingsModal(), slot: src.el });
   const stats = statCards(engine);
   const reading = await readingPane();
-  const chat = chatPane(engine, stats.el);   // the counts live in the chat header
+  const chat = chatPane(engine, null);   // redesign: the counts sit in their own row of cards above the sound strip
 
   /* ----- scheduled card: shown until the live is on air ----- */
   const when = h('div', { class: 'muted' });
@@ -236,7 +236,8 @@ export async function liveConsoleView(itemId, nav) {
     go.disabled = false;
   };
   // Going live needs a laptop (sound card, recording). A phone can schedule a live and share its link, but not start it.
-  const laptop = window.matchMedia('(min-width: 900px)').matches;
+  // Redesign decision (2026-12-08): the live console, the sound strip and Go live work on phone and tablet too.
+  const laptop = true;
   const sched = h('section', { class: 'card c-sched' },
     h('div', { class: 'c-sched-t' }, h('b', {}, laptop ? 'Ready when you are' : 'Scheduled'), when, h('div', { class: 'small muted' }, laptop ? 'Goes straight on air. It never starts by itself.' : 'Go live from a laptop. Share the link below so people know where to join.')),
     h('div', { class: 'row c-sched-l' }, h('div', { class: 'grow' }, linkIn), h('button', { class: 'btn small', type: 'button', onclick: () => copyLink(itemId) }, 'Copy')),
@@ -305,7 +306,7 @@ export async function liveConsoleView(itemId, nav) {
     recapBusy = false;
   };
 
-  root.append(header.el, sched, ytCard, sound, h('div', { class: 'c-split' }, reading.el, afterBox, chat.el));
+  root.append(header.el, sched, ytCard, stats.el, sound, h('div', { class: 'c-split' }, reading.el, afterBox, chat.el));
 
   const paint = () => {
     const st = s();

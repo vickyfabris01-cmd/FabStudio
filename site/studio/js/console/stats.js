@@ -6,7 +6,7 @@ import { h, eyeIcon, loveIcon, shareIcon } from '../ui.js';
 export function statCards(engine) {
   const mk = (icon, label) => {
     const v = h('b', { class: 'stat-v' }, '–');
-    return { v, el: h('div', { class: 'stat', title: label, 'aria-label': label }, icon, v) };
+    return { v, el: h('div', { class: 'stat', title: label, 'aria-label': label }, icon, h('span', { class: 'stat-l' }, label), v) };
   };
   const views = mk(eyeIcon(14), 'Views'); const watching = mk(h('span', { class: 'stat-live', 'aria-hidden': 'true' }), 'Watching now');
   const love = mk(loveIcon(14), 'Love');
