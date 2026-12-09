@@ -243,8 +243,24 @@ async function main() {
   // Arrived by tapping a card inside the site? Then the page may start playing by itself (below). The tap is counted here.
   const arrival = consumeTap(id);
   let relatedFirst = null;   // the top "More from Fabris" pick, shown on the end card
+  // Lock-screen and notification controls (play, pause, skip back and forward, seek) while this plays.
+  function setSession() {
+    const ms = navigator.mediaSession;
+    if (!ms) return;
+    try {
+      ms.metadata = new MediaMetadata({ title: item.title || 'Fabris Poet', artist: 'Fabris Poet', artwork: thumb ? [{ src: new URL(thumb, location.href).href, sizes: '512x512' }] : [] });
+      const cur = () => (player.media ? player.media() : null);
+      ms.setActionHandler('play', () => { cur()?.play(); });
+      ms.setActionHandler('pause', () => { cur()?.pause(); });
+      ms.setActionHandler('seekbackward', (d) => { const x = cur(); if (x) x.currentTime = Math.max(0, x.currentTime - (d.seekOffset || 10)); });
+      ms.setActionHandler('seekforward', (d) => { const x = cur(); if (x) x.currentTime = Math.min(x.duration || Infinity, x.currentTime + (d.seekOffset || 10)); });
+      ms.setActionHandler('seekto', (d) => { const x = cur(); if (x && d.seekTime != null) x.currentTime = d.seekTime; });
+    } catch { /* a browser without these controls */ }
+  }
   const tracker = createTracker({ item: { id, duration: item.duration }, isMember, getSession });
   const player = ytLinkOnly ? linkOnlyCard() : buildPlayer();
+  // What js/shell.js needs to keep this item playing while the viewer browses other pages (the mini player), and to end it cleanly.
+  window.fpNow = { id, title: item.title, thumb, media: () => (player.media ? player.media() : null), leave: () => { try { tracker.flush(); } catch { /* nothing to save */ } } };
   function linkOnlyCard() {
     return { el: h('div', { class: 'player-wrap' }, thumb ? h('img', { class: 'cover', src: thumb, alt: '' }) : null), media: () => null, play: () => Promise.resolve() };
   }
@@ -288,14 +304,17 @@ async function main() {
             left -= 1;
             if (left > 0) { note.textContent = `Next in ${left}s`; return; }
             clearInterval(countdown); countdown = null;
+            // Only when this page is the one being looked at (a page kept playing in the mini player does not pull the viewer away).
+            if (!root.isConnected || root.closest('#fp-stash')) return;
             rememberTap('end', next.id);
-            location.href = `/poem/?id=${next.id}`;
+            if (window.fpNav) window.fpNav(`/poem/?id=${next.id}`); else location.href = `/poem/?id=${next.id}`;
           }, 1000);
           data.logImpressions('end', [next.id], [1]);
         }
         slot.append(end);
       });
       m.addEventListener('play', clearAgain);
+      m.addEventListener('play', () => setSession());
       m.addEventListener('seeking', clearAgain);
       // Playing needs an account. Someone who is not signed in is stopped here and asked to sign in; once they
       // have, playback carries on (if the browser blocks that, one tap on play does).

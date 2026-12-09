@@ -33,7 +33,10 @@ export const displayName = () => {
 };
 
 /* ---------- start-up ---------- */
-export async function initAuth() {
+// Runs once. When the pages change without a reload (js/shell.js), later pages get the same answer instead of a second set of listeners.
+let initOnce = null;
+export function initAuth() { return (initOnce ||= startAuth()); }
+async function startAuth() {
   const { data } = await sbp.auth.getSession();
   session = data.session;
   sbp.auth.onAuthStateChange((event, s) => {

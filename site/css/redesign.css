@@ -301,3 +301,21 @@ button.l-pill { color: var(--soft-ink); }
 /* narrow phones */
 .hero-invite { line-height: 1.35; padding-top: .45rem; padding-bottom: .45rem; }
 @media (max-width: 379px) { .brand { font-size: .95rem; gap: .4rem; } .top-actions .chip { padding: 0 .8rem; } .brand-mark { height: 28px; width: 28px; } }
+
+/* ---------- mini player (js/shell.js): a poem that keeps playing while the viewer browses ---------- */
+#fp-stash[hidden] { display: none; }
+#fp-mini { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; gap: .4rem; padding: .5rem .6rem calc(.5rem + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0,0,0,.25); }
+#fp-mini[hidden] { display: none; }
+@media (min-width: 720px) { #fp-mini { left: 50%; right: auto; width: 520px; transform: translateX(-50%); bottom: .8rem; border: 1px solid var(--line); border-radius: 16px; } }
+body.has-mini { padding-bottom: 72px; }
+.mini-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: .7rem; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.mini-open img { flex: none; width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--soft); }
+.mini-txt { display: grid; min-width: 0; }
+.mini-txt b { font: 600 .92rem var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-txt small { color: var(--muted); font-size: .75rem; }
+.mini-play, .mini-x { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+.mini-play { background: var(--accent); color: var(--accent-ink); }
+.mini-x { background: var(--soft); color: var(--soft-ink); }
+#fp-mini svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#fp-mini svg.solid { fill: currentColor; stroke: none; }
+.csheet { bottom: 0; }

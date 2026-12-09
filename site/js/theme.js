@@ -50,17 +50,18 @@
   apply();
   if (device && device.addEventListener) device.addEventListener('change', apply);
   window.addEventListener('storage', function (e) { if (e.key === KEY) { choice = ORDER.indexOf(e.newValue) > -1 ? e.newValue : 'auto'; apply(); } });
-  document.addEventListener('DOMContentLoaded', function () {
+  // The footer's theme control (home and policies). Called on load, and again by js/shell.js after a page change.
+  function mountFooter() {
     var foot = document.querySelector('footer.foot');
-    if (foot) {
-      var box = document.createElement('div');
-      box.className = 'foot-theme';
-      var label = document.createElement('b');
-      label.textContent = 'Theme';
-      box.appendChild(label);
-      box.appendChild(control());
-      foot.appendChild(box);
-    }
-    apply();
-  });
+    if (!foot || foot.querySelector('.foot-theme')) return;
+    var box = document.createElement('div');
+    box.className = 'foot-theme';
+    var label = document.createElement('b');
+    label.textContent = 'Theme';
+    box.appendChild(label);
+    box.appendChild(control());
+    foot.appendChild(box);
+  }
+  window.fpTheme.mountFooter = mountFooter;
+  document.addEventListener('DOMContentLoaded', function () { mountFooter(); apply(); });
 })();
