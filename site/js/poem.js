@@ -255,6 +255,7 @@ async function main() {
       ms.setActionHandler('seekbackward', (d) => { const x = cur(); if (x) x.currentTime = Math.max(0, x.currentTime - (d.seekOffset || 10)); });
       ms.setActionHandler('seekforward', (d) => { const x = cur(); if (x) x.currentTime = Math.min(x.duration || Infinity, x.currentTime + (d.seekOffset || 10)); });
       ms.setActionHandler('seekto', (d) => { const x = cur(); if (x && d.seekTime != null) x.currentTime = d.seekTime; });
+      try { ms.setActionHandler('enterpictureinpicture', () => { const x = cur(); if (x && x.requestPictureInPicture) x.requestPictureInPicture().catch(() => {}); }); } catch { /* not supported */ }
     } catch { /* a browser without these controls */ }
   }
   const tracker = createTracker({ item: { id, duration: item.duration }, isMember, getSession });
@@ -339,6 +340,7 @@ async function main() {
       let media;
       if (m === 'watch') {
         media = h('video', { class: 'player', controls: true, playsinline: true, preload: 'metadata', poster: thumb, src: videoUrl });
+        media.autoPictureInPicture = true;   // leaving the app while it plays opens the phone's picture-in-picture window
         slot.replaceChildren(media);
       } else {
         const st = audioStage({ src: audioUrl, thumb, duration: item.duration, title: item.title, scene: sceneOn ? item.scene : null, bgUrl: data.mediaUrl(item.public_bg_key), lyrics: lyricLines });
