@@ -127,11 +127,16 @@ a.pcard { display: block; position: static; aspect-ratio: auto; margin: 0; paddi
 
 /* ---------- history rows (home and profile) ---------- */
 .controw h2 { font-size: 1.25rem; }
-.contlist { gap: 1rem; }
-.contcard, .pf-h .contcard { width: 240px; gap: 0; align-content: start; overflow: hidden; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+.controw h2 { margin-bottom: .5rem; }
+.contlist { gap: .6rem; }
+/* small cards: three fit across a phone, the rest scroll sideways */
+.contcard, .pf-h .contcard { flex: none; width: 240px; gap: 0; align-content: start; overflow: hidden; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+#history .contcard { width: calc((100% - 1.2rem) / 3); }
+@media (min-width: 820px) { #history .contcard { width: 190px; } }
 .contcard img, .contcard .ph { order: 1; border-radius: 0; }
-.contcard .cbar { order: 2; border-radius: 0; height: 4px; }
-.contcard .ct { order: 3; font-weight: 700; padding: .6rem .8rem; }
+.contcard .cbar { order: 2; border-radius: 0; height: 3px; }
+.contcard .ct { order: 3; font-weight: 600; font-size: .78rem; line-height: 1.25; padding: .4rem .5rem .5rem; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.pf-h .contcard .ct { font-size: .9rem; padding: .6rem .8rem; }
 .contcard .cm { order: 4; padding: 0 .8rem .6rem; margin-top: -.4rem; }
 
 /* ---------- item page: player, title and description, actions, one comment, then the suggested feed ---------- */
