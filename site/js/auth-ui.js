@@ -346,6 +346,7 @@ export function mountAccountChip(el, { newTab = false } = {}) {
     menu = h('div', { class: 'acct-menu', role: 'menu' },
       h('div', { class: 'acct-who' }, avatarNode('lg'),
         h('div', { class: 'acct-id' }, h('b', {}, displayName()), h('span', {}, u.email || ''))),
+      window.fpTheme ? h('div', { class: 'acct-theme' }, window.fpTheme.control()) : null,
       h('a', { class: 'acct-item', role: 'menuitem', href: '/profile/', target: newTab ? '_blank' : null, rel: newTab ? 'noopener' : null }, 'Profile'),
       h('button', { class: 'acct-item out', type: 'button', role: 'menuitem', onclick: async () => {
         close();

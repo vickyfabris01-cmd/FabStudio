@@ -9,6 +9,7 @@ import { drawScene, SCENE_W, SCENE_H } from '../shared/scene.js';
 import { isYouTubeId } from '../shared/youtube-id.js';
 import { createTracker, resumePoint } from './tracker.js';
 import { consumeTap, rememberTap, watchImpressions } from './suggest.js';
+import { card } from './cards.js';
 
 const svg = (inner, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="${cls}">${inner}</svg>`;
 const ICON = {
@@ -21,6 +22,8 @@ const ICON = {
   audio: svg('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><path d="M4 15h3v5H5a1 1 0 0 1-1-1v-4zM20 15h-3v5h2a1 1 0 0 0 1-1v-4z"/>'),
   video: svg('<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>'),
   yt: svg('<rect x="1" y="4.5" width="22" height="15" rx="4.5" fill="#ff0033" stroke="none"/><path d="M10 9l5 3l-5 3z" fill="#fff" stroke="none"/>', 'yt'),
+  more: svg('<circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/>'),
+  close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   play: svg('<path d="M8 5v14l11 -7z"/>', 'solid'),
   replay: svg('<path d="M19.95 11a8 8 0 1 0 -.5 4"/><path d="M20 5v6h-6"/>', 'stroke'),
   pause: svg('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', 'solid'),
@@ -355,17 +358,6 @@ async function main() {
     return { el, media: () => cur.media, play: () => (cur.media ? cur.media.play() : Promise.resolve()), current: () => cur };
   }
   const media = player.el;
-  // Watch | Listen, drawn as two halves under the player. They press the player's own switch, so switching works as before.
-  const sw = media.querySelector('.modesw');
-  let seg = null;
-  if (sw) {
-    sw.hidden = true; sw.style.display = 'none';
-    const half = (label, mode) => h('button', { type: 'button', 'data-mode': mode, onclick: () => { if (player.current().mode !== mode) { sw.click(); paintSeg(); } } }, label);
-    seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Watch or listen' }, half('Watch', 'watch'), half('Listen', 'listen'));
-    const paintSeg = () => [...seg.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === player.current().mode)));
-    paintSeg();
-  }
-
   // Resume: a signed-in viewer who left part-way carries on from there. A finished item starts from the top. Nothing starts by
   // itself, except when the viewer tapped a card inside the site to get here (not a shared link, reload or back button).
   let resumed = false;
@@ -393,8 +385,8 @@ async function main() {
   loadResume();
   onAuth(loadResume);
 
-  // The optional YouTube link: a red-and-white YouTube icon beside Share that opens YouTube. It does not play inside the app.
-  const ytBtn = ytId ? h('a', { class: 'react yt', href: `https://youtu.be/${ytId}`, target: '_blank', rel: 'noopener', 'aria-label': 'Watch on YouTube', title: 'Watch on YouTube', onclick: () => data.recordOutbound(id) }, icon('yt')) : null;
+  // The optional YouTube link: a menu item (in the three-dot menu) that opens YouTube. It does not play inside the app.
+  const ytLink = ytId ? h('a', { class: 'mi', role: 'menuitem', href: `https://youtu.be/${ytId}`, target: '_blank', rel: 'noopener', onclick: () => data.recordOutbound(id) }, icon('yt'), 'Watch on YouTube') : null;
   /* Like and the comment button */
   let mine = new Set();
   const nLike = h('span', { class: 'n' }, '0');
@@ -440,10 +432,10 @@ async function main() {
     } catch (e) { toast(data.friendly(e)); }
   }
 
-  /* comments: the latest one shows by default; the comment button opens the rest and the box to write */
+  /* comments: one random comment rotates in a row under the actions; the row and the comment button open a sheet with all of them and the box to write */
   let rows = [];
   let open = false;
-  const preview = h('div', { class: 'comment-preview' });
+  let shown = -1;
   const list = h('div', { class: 'comments' });
   const text = h('textarea', { class: 'chat-input', placeholder: 'Write a comment', rows: 1, maxlength: 500, 'aria-label': 'Comment' });
   const grow = () => { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight, 120) + 'px'; };
@@ -474,7 +466,6 @@ async function main() {
   send.addEventListener('pointerdown', (e) => e.preventDefault()); // keeps the keyboard open while sending
   const panel = h('div', { class: 'comment-panel' }, list,
     item.comments_enabled ? h('div', { class: 'chat' }, text, send) : h('p', { class: 'muted' }, 'Comments are closed for this poem.'));
-  panel.hidden = true;
 
   const commentEl = (c, withDelete) => h('div', { class: 'comment' },
     h('div', { class: 'who' }, h('strong', {}, c.nickname), h('span', { class: 'muted small' }, ' ' + fmtWhen(c.created_at)),
@@ -483,57 +474,89 @@ async function main() {
         : null),
     h('p', {}, c.body));
 
+  // the rotating row (hidden while there is no comment)
+  const crowText = h('span', { class: 'crow-text' });
+  const crowDots = h('span', { class: 'crow-dots', 'aria-hidden': 'true' });
+  const crow = h('button', { class: 'crow', type: 'button', 'aria-label': 'Open the comments', onclick: () => toggleComments(true) },
+    h('span', { class: 'crow-in' }, crowText), crowDots);
+  crow.hidden = true;
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const showOne = (i) => {
+    const c = rows[i];
+    if (!c) { crow.hidden = true; return; }
+    shown = i;
+    crowText.replaceChildren(h('strong', {}, c.nickname), ' ' + c.body);
+    crowDots.replaceChildren(...rows.slice(0, 5).map((_, k) => h('i', { class: k === i % 5 ? 'on' : '' })));
+    crow.hidden = false;
+  };
+  const pick = () => {
+    if (!rows.length) return -1;
+    if (rows.length === 1) return 0;
+    let n; do { n = Math.floor(Math.random() * rows.length); } while (n === shown);
+    return n;
+  };
+  let timer = null;
+  const startRotation = () => {
+    clearInterval(timer); timer = null;
+    if (reduceMotion || rows.length < 2) return;
+    timer = setInterval(() => { if (!document.hidden && !open) { crowText.classList.add('out'); setTimeout(() => { showOne(pick()); crowText.classList.remove('out'); }, 220); } }, 5000);
+  };
+
+  // the sheet
+  const sheetTitle = h('h2', {}, 'Comments');
+  const sheetClose = h('button', { class: 'sheet-x', type: 'button', 'aria-label': 'Close the comments', onclick: () => toggleComments(false) }, icon('close'));
+  const backdrop = h('div', { class: 'sheet-back', onclick: () => toggleComments(false) });
+  const sheet = h('section', { class: 'csheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Comments', tabindex: '-1' }, h('div', { class: 'csheet-head' }, sheetTitle, sheetClose), panel);
+  backdrop.hidden = true; sheet.hidden = true;
+  const onSheetKey = (e) => { if (e.key === 'Escape') toggleComments(false); };
+
   function paintComments() {
-    preview.replaceChildren(rows.length ? commentEl(rows[0], false) : h('p', { class: 'muted small' }, 'No comments yet.'));
     list.replaceChildren(...(rows.length ? rows.map((c) => commentEl(c, true)) : [h('p', { class: 'muted' }, 'No comments yet. Be the first.')]));
-    preview.hidden = open;
-    panel.hidden = !open;
+    sheetTitle.textContent = rows.length ? `Comments \u00b7 ${rows.length}` : 'Comments';
     comBtn.setAttribute('aria-expanded', String(open));
+    if (rows.length) { if (shown < 0 || shown >= rows.length) showOne(pick()); else showOne(shown); } else { shown = -1; crow.hidden = true; }
+    startRotation();
   }
   async function loadComments() {
     try { rows = await data.listComments(id); }
     catch { list.replaceChildren(h('p', { class: 'muted' }, 'Comments could not be loaded.')); return; }
     paintComments();
   }
-  function toggleComments() { open = !open; paintComments(); }
+  function toggleComments(force) {
+    open = typeof force === 'boolean' ? force : !open;
+    sheet.hidden = !open; backdrop.hidden = !open;
+    document.body.classList.toggle('sheet-open', open);
+    if (open) { document.addEventListener('keydown', onSheetKey); sheet.focus(); } else document.removeEventListener('keydown', onSheetKey);
+    comBtn.setAttribute('aria-expanded', String(open));
+  }
 
-  /* more from Fabris: the latest other poems, just a thumbnail and a name */
-  const moreGrid = h('div', { class: 'mini-grid' });
-  const moreBox = h('section', { class: 'more' }, h('h2', {}, 'More from Fabris'), moreGrid);
+  /* more from Fabris: the suggested items as a feed of cards below the player (a column on the right on a laptop) */
+  const moreGrid = h('div', { class: 'pgrid sidegrid' });
+  const moreBox = h('section', { class: 'more sidefeed' }, h('h2', {}, 'More from Fabris'), moreGrid);
   moreBox.hidden = true;
-  const miniCard = (it, i = 0) => {
-    const t = data.mediaUrl(it.public_thumb_key);
-    const badge = h('span', { class: 'badge' });
-    badge.innerHTML = ICON.play;
-    return h('a', { class: 'mini', href: `/poem/?id=${it.id}`, 'data-item': it.id, 'data-rank': String(i + 1), onclick: () => rememberTap('related', it.id) },
-      h('div', { class: 'th' }, t ? h('img', { src: t, alt: '', loading: 'lazy' }) : null, badge),
-      h('p', { class: 'nm' }, it.title || 'Untitled'));
-  };
   async function loadMore() {
     try {
-      // Ranked for this viewer by the database (leaning to items like this one, skipping what they finished). Before the
-      // database update, or if it cannot answer, it is the latest others as before.
-      const ranked = await data.relatedRanked(id, 4);
-      let others;
-      if (ranked && ranked.length) {
-        const rows = await data.itemsByIds(ranked.map((r) => r.item_id));
-        const by = new Map(rows.map((r) => [r.id, r]));
-        others = ranked.map((r) => by.get(r.item_id)).filter(Boolean);
-      } else others = await data.listMore(id);
+      // Ranked for this viewer by the database (leaning to items like this one, skipping what they finished); the rest follow by date.
+      // Before the database update, or if it cannot answer, it is simply the latest others.
+      const [ranked, all] = await Promise.all([data.relatedRanked(id, 20).catch(() => []), data.listItems()]);
+      const by = new Map(all.map((r) => [r.id, r]));
+      const first = (ranked || []).map((r) => by.get(r.item_id)).filter((r) => r && r.id !== id);
+      const seen = new Set(first.map((r) => r.id));
+      const others = [...first, ...all.filter((r) => r.id !== id && !seen.has(r.id))].slice(0, 24);
       if (!others.length) return;
       relatedFirst = others[0];
-      moreGrid.replaceChildren(...others.map((it, i) => miniCard(it, i)));
+      moreGrid.replaceChildren(...others.map((it, i) => card(it, i + 1, 'related')));
       moreBox.hidden = false;
       watchImpressions(moreGrid, 'related');
     } catch { /* the section simply stays hidden */ }
   }
 
   /* page */
-  const shareBtn = h('button', { class: 'react share', 'aria-label': 'Share', onclick: async () => {
+  const shareBtn = h('button', { class: 'react share', 'aria-label': 'Share', title: 'Share', onclick: async () => {
     const url = `${location.origin}/p/${id}`;
     if (navigator.share) { try { await navigator.share({ title: item.title, url }); } catch { /* cancelled */ } return; }
     try { await navigator.clipboard.writeText(url); toast('Link copied.'); } catch { toast(url); }
-  } }, icon('share'));
+  } }, icon('share'), h('span', { class: 'lbl' }, 'Share'));
 
   // Download: choose Audio or Video. The Worker sends the file with a Content-Disposition, so the browser saves it
   // under the name we give. A version that does not exist yet shows greyed out. The Studio can switch downloads off per item.
@@ -569,23 +592,43 @@ async function main() {
     document.body.append(wrap);
   }
   // shown whenever downloads are allowed and at least one file can be downloaded (a YouTube video cannot be)
-  const dlBtn = item.allow_download === false || !(audioKey || videoKey) ? null
-    : h('button', { class: 'react dl', type: 'button', 'aria-label': 'Download', title: 'Download', onclick: openDownload }, icon('download'));
+  const dlItem = item.allow_download === false || !(audioKey || videoKey) ? null
+    : h('button', { class: 'mi', role: 'menuitem', type: 'button', onclick: () => { closeMenu(); openDownload(); } }, icon('download'), 'Download');
+
+  // the three-dot menu: Watch on YouTube and Download, each only when it is available
+  const menuItems = [ytLink, dlItem].filter(Boolean);
+  let menuEl = null;
+  const menuBtn = menuItems.length ? h('button', { class: 'react more-btn', type: 'button', 'aria-label': 'More actions', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: (e) => { e.stopPropagation(); if (menuEl) closeMenu(); else openMenu(); } }, icon('more')) : null;
+  const onMenuAway = (e) => { if (menuEl && !menuEl.contains(e.target) && !menuBtn.contains(e.target)) closeMenu(); };
+  const onMenuKey = (e) => { if (e.key === 'Escape') { closeMenu(); menuBtn.focus(); } };
+  function closeMenu() {
+    if (!menuEl) return;
+    menuEl.remove(); menuEl = null;
+    menuBtn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onMenuAway, true);
+    document.removeEventListener('keydown', onMenuKey);
+  }
+  function openMenu() {
+    menuEl = h('div', { class: 'ymenu', role: 'menu' }, ...menuItems);
+    menuBar.append(menuEl);
+    menuBtn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', onMenuAway, true);
+    document.addEventListener('keydown', onMenuKey);
+  }
 
   const titleText = h('h1', {}, item.title);
   const titleBox = h('div', { class: 'ttl' }, titleText);
   const description = (item.description || '').trim() ? descBlock(item.description.trim()) : null;
 
   // Native replaceChildren() would print a missing item as the word "null", so only real items go in.
-  const bar = h('div', { class: 'itembar' }, [seg, h('span', { class: 'grow' }), dlBtn, ytBtn, shareBtn].filter(Boolean));
-  const info = h('div', { class: 'panelcard' }, [
+  const menuBar = h('div', { class: 'itembar' }, [likeBtn, comBtn, h('span', { class: 'grow' }), shareBtn, menuBtn].filter(Boolean));
+  const info = h('div', { class: 'iteminfo' }, [
     titleBox,
-    h('p', { class: 'meta' }, fmtAgo(item.published_at), ' · ', views),
-    h('div', { class: 'reacts', role: 'group', 'aria-label': 'Reactions and comments' }, likeBtn, comBtn),
+    h('p', { class: 'meta' }, views, ' \u00b7 ', fmtAgo(item.published_at)),
     description ? description.el : null,
   ].filter(Boolean));
-  const comments = h('section', { class: 'comments-box panelcard' }, h('h2', { class: 'comments-head' }, 'Comments'), preview, panel);
-  root.replaceChildren(h('div', { class: 'ig' }, h('div', { class: 'ig-main' }, media, bar, info, comments), moreBox));
+  // A flat list, so the player can stay pinned on a phone while the rest scrolls: player, title and description, actions, one comment, then the suggested feed.
+  root.replaceChildren(h('div', { class: 'ig' }, media, info, menuBar, crow, moreBox), backdrop, sheet);
   paintCounts(item);
   paintComments();
   requestAnimationFrame(() => {

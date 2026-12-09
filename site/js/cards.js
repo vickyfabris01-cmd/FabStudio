@@ -1,5 +1,5 @@
 // The 16:9 poem card and the viewer's score map, shared by the home page and the search page.
-import { h } from '../shared/dom.js';
+import { h, fmtAgo } from '../shared/dom.js';
 import { mediaUrl } from './data.js';
 import { rememberTap } from './suggest.js';
 import { isYouTubeId } from '../shared/youtube-id.js';
@@ -29,8 +29,6 @@ export function card(it, rank, surface = 'feed', why = null) {
   const video = isVideo(it);
   const title = it.title || 'Untitled';
   const thumb = it.public_thumb_key ? mediaUrl(it.public_thumb_key) : '';
-  // A drawn title card already shows the title; a picture of your own gets the title added.
-  const showTitle = it.thumb_kind !== 'title' && it.thumb_kind !== 'scene';
   const len = clock(it.duration);
   // Icons only, one for each way the item can be enjoyed: audio, video, a YouTube link (the same rule as Listen / Watch on the item page).
   const audioKey = it.kind === 'video' ? it.public_alt_key : it.public_media_key;
@@ -41,17 +39,21 @@ export function card(it, rank, surface = 'feed', why = null) {
   if (videoKey) kinds.push(['Video', ic(ICONS.video, false, 'v')]);
   if (hasYt) kinds.push(['YouTube', ic(ICONS.yt, false, 'yt')]);
   if (!kinds.length) kinds.push(video ? ['Video', ic(ICONS.video, false, 'v')] : ['Audio', ic(ICONS.audio, false, 'a')]);
-  return h('a', { class: 'pcard ' + (video ? 'is-video' : 'is-audio'), href: `/poem/?id=${it.id}`, 'data-item': it.id, 'data-rank': String(rank), onclick: () => rememberTap(surface, it.id), 'aria-label': `${title}. ${kinds.map((k) => k[0]).join(', ')}${len ? ', ' + len : ''}` },
-    thumb ? h('img', { class: 'pc-img', src: thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'pc-img ph' }),
-    h('span', { class: 'pc-type' }, ...kinds.map((k) => k[1]), len ? h('span', { class: 'pc-len' }, ` · ${len}`) : null),
-    video ? h('span', { class: 'pc-play', 'aria-hidden': 'true' }, ic(ICONS.play, true)) : null,
-    h('div', { class: 'pc-bar' },
-      showTitle ? h('div', { class: 'pc-title' }, title) : null,
-      why && why.length ? h('div', { class: 'pc-why' }, why.join(' \u00b7 ')) : null,
-      h('div', { class: 'pc-stats' },
-        h('span', { title: 'Views' }, ic(ICONS.eye), String(it.n_views ?? 0)),
-        h('span', { title: 'Likes' }, ic(ICONS.like), String(it.n_like ?? 0)),
-        h('span', { title: 'Comments' }, ic(ICONS.comment), String(it.n_comments ?? 0)))));
+  const views = Number(it.n_views ?? 0);
+  const age = it.published_at ? fmtAgo(it.published_at) : '';
+  const meta = `${views} view${views === 1 ? '' : 's'}${age ? ' \u00b7 ' + age : ''}`;
+  // A YouTube-style card: the picture (16:9) with its kinds and length, then the mark, the title and "N views . age".
+  return h('a', { class: 'pcard ' + (video ? 'is-video' : 'is-audio'), href: `/poem/?id=${it.id}`, 'data-item': it.id, 'data-rank': String(rank), onclick: () => rememberTap(surface, it.id), 'aria-label': `${title}. ${kinds.map((k) => k[0]).join(', ')}${len ? ', ' + len : ''}. ${meta}` },
+    h('div', { class: 'pc-thumb' },
+      thumb ? h('img', { class: 'pc-img', src: thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'pc-img ph' }),
+      video ? h('span', { class: 'pc-play', 'aria-hidden': 'true' }, ic(ICONS.play, true)) : null,
+      h('span', { class: 'pc-type' }, ...kinds.map((k) => k[1]), len ? h('span', { class: 'pc-len' }, ` \u00b7 ${len}`) : null)),
+    h('div', { class: 'pc-row' },
+      h('img', { class: 'pc-av', src: '/img/fabris-poet-mark.png', alt: '', width: 36, height: 36, loading: 'lazy' }),
+      h('div', { class: 'pc-bar' },
+        h('div', { class: 'pc-title' }, title),
+        why && why.length ? h('div', { class: 'pc-why' }, why.join(' \u00b7 ')) : null,
+        h('div', { class: 'pc-stats' }, meta))));
 }
 
 // The viewer's own score for each item (0 to 1): the ranking for a signed-in viewer, otherwise how liked and viewed it is.

@@ -8,7 +8,7 @@
 //    Reacting happens on the item page.
 import { h } from '../shared/dom.js';
 import { initAuth, mountAccountChip, isMember, onAuth } from './auth-ui.js';
-import { listItems, listHero, mediaUrl, friendly, nextLive, feedRanked, myHistory } from './data.js';
+import { listItems, listHero, mediaUrl, friendly, nextLive, feedRanked, myHistory, searchCatalog } from './data.js';
 import { mixRanked, rememberTap, watchImpressions } from './suggest.js';
 import { card } from './cards.js';
 
@@ -30,20 +30,60 @@ function buildHero(pics) {
   }
 }
 
+function liveText(l) {
+  return l.state === 'live' ? '\u25cf Live now \u00b7 Join' : `Next live \u00b7 ${l.starts_at ? new Date(l.starts_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : l.title}`;
+}
+
+// Visitors see the slim banner above the feed; members see no banner, only a one-line strip when there is a live.
 function buildHeroActions() {
+  const hero = document.getElementById('hero');
+  const strip = document.getElementById('livestrip');
   const inner = document.querySelector('#hero .hero-in');
   const cta = h('div', { class: 'hero-cta' });
-  const invite = h('a', { class: 'hero-invite', href: `/auth/signup/?next=${encodeURIComponent(location.pathname + location.search)}` }, 'Create an account to explore more →');
-  const paintInvite = () => { invite.hidden = isMember(); };
-  paintInvite(); onAuth(paintInvite);
-  inner.append(cta, invite);
-  // the live (now, or next), as a button in the hero
+  const invite = h('a', { class: 'hero-invite', href: `/auth/signup/?next=${encodeURIComponent(location.pathname + location.search)}` }, 'Create account');
+  cta.append(invite);
+  inner.append(cta);
+  let live = null;
+  const paint = () => {
+    const member = isMember();
+    hero.hidden = member;
+    invite.hidden = member;
+    strip.hidden = !(member && live);
+  };
+  paint(); onAuth(paint);
+  // the live (now, or next): a button in the banner, a one-line strip for members
   nextLive().then((l) => {
     if (!l) return;
+    live = l;
     const on = l.state === 'live';
-    cta.append(h('a', { class: 'hero-live' + (on ? ' on' : ''), href: `/live/?id=${l.id}` },
-      on ? '● Live now · Join' : `Next live · ${l.starts_at ? new Date(l.starts_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : l.title}`));
+    cta.prepend(h('a', { class: 'hero-live' + (on ? ' on' : ''), href: `/live/?id=${l.id}` }, liveText(l)));
+    strip.href = `/live/?id=${l.id}`;
+    strip.className = 'livestrip' + (on ? ' on' : '');
+    strip.textContent = liveText(l);
+    paint();
   }).catch(() => {});
+}
+
+// Filter chips: All, Audio, Video, then the five most used tags. Filtering happens here in the browser.
+const audioKeyOf = (it) => (it.kind === 'video' ? it.public_alt_key : it.public_media_key);
+const videoKeyOf = (it) => (it.kind === 'video' ? it.public_media_key : it.public_alt_key);
+async function topTags(items) {
+  try {
+    const cat = await searchCatalog();
+    const ids = new Set(items.map((i) => i.id));
+    const of = new Map();                       // item id -> its tag ids
+    const count = new Map();                    // tag id -> how many published items carry it
+    for (const r of cat.itemTags || []) {
+      if (!ids.has(r.item_id)) continue;
+      if (!of.has(r.item_id)) of.set(r.item_id, new Set());
+      of.get(r.item_id).add(r.tag_id);
+      count.set(r.tag_id, (count.get(r.tag_id) || 0) + 1);
+    }
+    const byId = new Map((cat.tags || []).map((t) => [t.id, t]));
+    return [...count.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).slice(0, 5)
+      .map(([id]) => byId.get(id)).filter(Boolean)
+      .map((t) => ({ key: 'tag-' + t.id, label: t.name, test: (it) => !!of.get(it.id)?.has(t.id) }));
+  } catch { return []; }
 }
 
 // What a signed-in viewer played lately, finished or not (the latest 12): a thumbnail, the title and how far they got.
@@ -83,12 +123,30 @@ async function main() {
       items.sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e6) - (pos.has(b.id) ? pos.get(b.id) : 1e6));
     }
     let stopWatching = null;
+    let filter = null;
     const draw = () => {
-      grid.replaceChildren(...(items.length ? items.map((it, i) => card(it, i + 1)) : [h('p', { class: 'empty' }, 'The first poem is on its way.')]));
+      const shown = filter ? items.filter(filter.test) : items;
+      grid.replaceChildren(...(shown.length ? shown.map((it, i) => card(it, i + 1)) : [h('p', { class: 'empty' }, items.length ? 'Nothing here yet.' : 'The first poem is on its way.')]));
       if (stopWatching) stopWatching();
       stopWatching = watchImpressions(grid, 'feed');
     };
     draw();
+    // chips: All, Audio, Video, then the most used tags
+    const chips = document.getElementById('chips');
+    const base = [
+      { key: 'all', label: 'All', test: null },
+      { key: 'audio', label: 'Audio', test: (it) => !!audioKeyOf(it) },
+      { key: 'video', label: 'Video', test: (it) => !!videoKeyOf(it) },
+    ];
+    const paintChips = (list) => {
+      chips.replaceChildren(...list.map((c) => h('button', { class: 'fchip', type: 'button', 'data-chip': c.key, 'aria-pressed': String((filter ? filter.key : 'all') === c.key), onclick: () => {
+        filter = c.test ? c : null;
+        for (const b of chips.children) b.setAttribute('aria-pressed', String(b.dataset.chip === c.key));
+        draw();
+      } }, c.label)));
+    };
+    if (items.length) { paintChips(base); chips.hidden = false; }
+    topTags(items).then((tags) => { if (tags.length) paintChips([...base, ...tags]); });
   } catch (e) {
     grid.replaceChildren(h('p', { class: 'empty' }, 'Could not load poems. ' + friendly(e)));
   }

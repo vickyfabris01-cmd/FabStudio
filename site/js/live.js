@@ -169,6 +169,24 @@ async function main() {
   };
   vv?.addEventListener('resize', placeDock); vv?.addEventListener('scroll', placeDock);
 
+  // "1:02:03" or "02:03" as three boxes: hours, minutes, seconds.
+  const countBoxes = (clock) => {
+    const parts = clock.split(':');
+    while (parts.length < 3) parts.unshift('0');
+    return h('div', { class: 'l-count', role: 'timer', 'aria-label': `Starts in ${clock}` },
+      ['hours', 'minutes', 'seconds'].map((label, i) => h('span', {}, h('b', {}, parts[i].padStart(2, '0')), h('small', {}, label))));
+  };
+
+  const countdownText = () => {
+    const set = S.row.settings || {};
+    if (!S.row.starts_at) return null;
+    const left = Date.parse(S.row.starts_at) - Date.now();
+    if (!set.countdownEnabled) return { plain: `Planned for ${fmtWhen(S.row.starts_at)}` };
+    if (left > (set.countdownMinutes || 60) * 60000) return { plain: `Planned for ${fmtWhen(S.row.starts_at)}` };
+    if (left > 0) return { clock: hms(left) };
+    return { plain: 'Starting soon. Waiting for Fabris to go live.' };
+  };
+
   /* ----- room ----- */
   const room = connectRoom({
     item: id, getToken: token, ref: new URLSearchParams(location.search).get('ref') || '',
@@ -355,24 +373,6 @@ async function main() {
   document.addEventListener('click', (e) => { if (S.menu && !reqMenu.contains(e.target)) { S.menu = false; paint(); } });
 
   /* ----- painting ----- */
-  const countdownText = () => {
-    const set = S.row.settings || {};
-    if (!S.row.starts_at) return null;
-    const left = Date.parse(S.row.starts_at) - Date.now();
-    if (!set.countdownEnabled) return { plain: `Planned for ${fmtWhen(S.row.starts_at)}` };
-    if (left > (set.countdownMinutes || 60) * 60000) return { plain: `Planned for ${fmtWhen(S.row.starts_at)}` };
-    if (left > 0) return { clock: hms(left) };
-    return { plain: 'Starting soon. Waiting for Fabris to go live.' };
-  };
-
-  // "1:02:03" or "02:03" as three boxes: hours, minutes, seconds.
-  const countBoxes = (clock) => {
-    const parts = clock.split(':');
-    while (parts.length < 3) parts.unshift('0');
-    return h('div', { class: 'l-count', role: 'timer', 'aria-label': `Starts in ${clock}` },
-      ['hours', 'minutes', 'seconds'].map((label, i) => h('span', {}, h('b', {}, parts[i].padStart(2, '0')), h('small', {}, label))));
-  };
-
   function paint() {
     const st = status();
     const caps = S.room?.you || {};
