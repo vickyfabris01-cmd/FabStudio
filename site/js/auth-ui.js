@@ -151,7 +151,7 @@ export function renderGoogleButton(el, done, text = 'continue_with') {
   (googleLoading || Promise.resolve()).then(() => {
     if (!googleReady) return;
     window.google.accounts.id.renderButton(el, {
-      type: 'standard', theme: 'filled_black', size: 'large', text, shape: 'pill',
+      type: 'standard', theme: 'outline', size: 'large', text, shape: 'pill',
       width: Math.min(400, el.clientWidth || 300),
     });
   });

@@ -355,6 +355,16 @@ async function main() {
     return { el, media: () => cur.media, play: () => (cur.media ? cur.media.play() : Promise.resolve()), current: () => cur };
   }
   const media = player.el;
+  // Watch | Listen, drawn as two halves under the player. They press the player's own switch, so switching works as before.
+  const sw = media.querySelector('.modesw');
+  let seg = null;
+  if (sw) {
+    sw.hidden = true; sw.style.display = 'none';
+    const half = (label, mode) => h('button', { type: 'button', 'data-mode': mode, onclick: () => { if (player.current().mode !== mode) { sw.click(); paintSeg(); } } }, label);
+    seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Watch or listen' }, half('Watch', 'watch'), half('Listen', 'listen'));
+    const paintSeg = () => [...seg.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === player.current().mode)));
+    paintSeg();
+  }
 
   // Resume: a signed-in viewer who left part-way carries on from there. A finished item starts from the top. Nothing starts by
   // itself, except when the viewer tapped a card inside the site to get here (not a shared link, reload or back button).
@@ -567,15 +577,15 @@ async function main() {
   const description = (item.description || '').trim() ? descBlock(item.description.trim()) : null;
 
   // Native replaceChildren() would print a missing item as the word "null", so only real items go in.
-  root.replaceChildren(...[
+  const bar = h('div', { class: 'itembar' }, [seg, h('span', { class: 'grow' }), dlBtn, ytBtn, shareBtn].filter(Boolean));
+  const info = h('div', { class: 'panelcard' }, [
     titleBox,
-    media,
     h('p', { class: 'meta' }, fmtAgo(item.published_at), ' · ', views),
+    h('div', { class: 'reacts', role: 'group', 'aria-label': 'Reactions and comments' }, likeBtn, comBtn),
     description ? description.el : null,
-    h('div', { class: 'reacts', role: 'group', 'aria-label': 'Reactions and comments' }, [likeBtn, comBtn, h('span', { class: 'grow' }), dlBtn, ytBtn, shareBtn].filter(Boolean)),
-    h('section', { class: 'comments-box' }, h('h2', { class: 'sr' }, 'Comments'), preview, panel),
-    moreBox,
   ].filter(Boolean));
+  const comments = h('section', { class: 'comments-box panelcard' }, h('h2', { class: 'comments-head' }, 'Comments'), preview, panel);
+  root.replaceChildren(h('div', { class: 'ig' }, h('div', { class: 'ig-main' }, media, bar, info, comments), moreBox));
   paintCounts(item);
   paintComments();
   requestAnimationFrame(() => {

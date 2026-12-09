@@ -6,6 +6,7 @@ import { pullAudio, watchQuality } from '../shared/sfu.js';
 import { initAuth, mountAccountChip, getSession, onAuth, requireAuth, isMember } from './auth-ui.js';
 import * as data from './data.js';
 import { liveVideo } from './youtube-embed.js';
+import { card } from './cards.js';
 
 const svg = (d) => { const s = h('span'); s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`; return s.firstChild; };
 const LOVE = '<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/>';
@@ -101,7 +102,7 @@ async function main() {
   document.fonts?.ready?.then(fitTitle);
   const stageImg = row.public_thumb_key ? h('img', { src: data.mediaUrl(row.public_thumb_key), alt: '' }) : null;
   const over = h('div', { class: 'l-over' });
-  const stage = h('div', { class: 'l-stage' }, stageImg, h('div', { class: 'l-stagebody' }, cardTop, over));
+  const stage = h('div', { class: 'l-stage' }, stageImg, h('div', { class: 'l-stagebody' }, cardTop, titleBox, over));
   // The optional YouTube video. Opening it pauses this page's audio (so nothing plays twice); closing it lets the audio start again.
   const yt = liveVideo({ stage, onOpen: () => { S.stopped = true; stopListen(); paint(); }, onClose: () => { S.stopped = false; paint(); } });
   ctopRight.prepend(yt.btn);
@@ -136,6 +137,28 @@ async function main() {
 
   root.replaceChildren(stage, yt.box, audio, before, pills, gate, note, feed);
   document.body.append(dock);
+
+  // After the live: final counts, suggested items, then more from Fabris. Loaded once, when the live is over.
+  const after = h('div', { class: 'l-after', hidden: true });
+  root.append(after);
+  const afterViews = h('b', {}); const afterLove = h('b', {});
+  const afterStats = h('div', { class: 'l-stats' }, h('span', { class: 'l-pill' }, svg(EYE), afterViews), h('span', { class: 'l-pill love' }, svg(LOVE), afterLove));
+  let afterLoaded = false;
+  async function loadAfter() {
+    afterLoaded = true;
+    after.append(afterStats);
+    try {
+      const all = (await data.listItems()).filter((it) => it.id !== id);
+      const ranked = (await data.feedRanked(60)) || [];
+      const byId = new Map(all.map((it) => [it.id, it]));
+      const picked = ranked.map((r) => byId.get(r.item_id)).filter(Boolean);
+      const suggested = (picked.length ? picked : all).slice(0, 4);
+      const shown = new Set(suggested.map((it) => it.id));
+      const more = all.filter((it) => !shown.has(it.id)).slice(0, 4);
+      const section = (title, list) => (list.length ? h('section', {}, h('h2', {}, title), h('div', { class: 'pgrid' }, list.map((it, i) => card(it, i + 1, 'end')))) : null);
+      after.append(...[section('Suggested for you', suggested), section('More from Fabris', more)].filter(Boolean));
+    } catch { /* the thank you card stays on its own */ }
+  }
 
   const els = { q: h('div', { class: 'l-q-ind' }) };
   let feedKey = ''; let menuKey = '';
@@ -342,6 +365,14 @@ async function main() {
     return { plain: 'Starting soon. Waiting for Fabris to go live.' };
   };
 
+  // "1:02:03" or "02:03" as three boxes: hours, minutes, seconds.
+  const countBoxes = (clock) => {
+    const parts = clock.split(':');
+    while (parts.length < 3) parts.unshift('0');
+    return h('div', { class: 'l-count', role: 'timer', 'aria-label': `Starts in ${clock}` },
+      ['hours', 'minutes', 'seconds'].map((label, i) => h('span', {}, h('b', {}, parts[i].padStart(2, '0')), h('small', {}, label))));
+  };
+
   function paint() {
     const st = status();
     const caps = S.room?.you || {};
@@ -361,12 +392,12 @@ async function main() {
     stage.classList.toggle('is-live', live);
     if (blocked) over.replaceChildren();
     else if (ended) {
-      thanksLine.set(`Thank you for listening to ${S.room?.title || S.row.title}`);
+      thanksLine.set('Thanks for joining and taking part');
       over.replaceChildren(thanksLine.el, h('p', { class: 'l-meta' }, 'This live has ended. Join me for the next live.'));
     } else if (!live) {
       const c = countdownText();
       over.replaceChildren(...[
-        c?.clock ? h('div', { class: 'l-count' }, c.clock) : null,
+        c?.clock ? countBoxes(c.clock) : null,
         S.row.starts_at ? h('p', {}, `Starts ${fmtWhen(S.row.starts_at)}`) : h('p', {}, c?.plain || 'The live has not started yet.'),
         c?.plain === 'Starting soon. Waiting for Fabris to go live.' ? h('p', { class: 'l-meta' }, c.plain) : null,
         h('p', { class: 'l-meta' }, 'This page opens the live by itself.')].filter(Boolean));
@@ -379,6 +410,15 @@ async function main() {
       else kids.push(h('p', { class: 'l-meta' }, S.stopped ? 'Paused. Tap play to listen.' : audioOn ? 'Connecting the audio…' : 'The audio will start in a moment.'));
       if (S.listening) kids.push(h('div', { class: 'l-row l-listenrow' }, els.q));
       over.replaceChildren(...kids.filter(Boolean));
+    }
+    after.hidden = !ended;
+    if (ended) {
+      if (!afterLoaded) loadAfter();
+      const set = { ...(S.row.settings || {}), ...(S.room?.settings || {}) };
+      afterViews.parentElement.hidden = set.showViewCount === false || S.row.n_views == null;
+      afterViews.textContent = String(S.row.n_views ?? 0);
+      afterLove.parentElement.hidden = set.reactionsEnabled === false || !S.row.reactions_enabled || set.showReactionCounts === false;
+      afterLove.textContent = String(Math.max(S.loveTotal || 0, S.row.n_love || 0));
     }
     paintQ();
     // listening starts by itself when the audio is on, unless the person stopped it (a failed try waits a few seconds)
