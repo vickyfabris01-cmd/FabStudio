@@ -22,9 +22,6 @@ export const listItems = () => withYouTube((media) => media(sbp.from('items_publ
 // The pictures for the home page hero (slot 1 to 7). Empty when none were uploaded or migration 008 is not run yet.
 export const listHero = async () => { try { return await must(sbp.from('hero_images').select('slot,key,updated_at').order('slot')); } catch { return []; } };
 export const getItem = (id) => must(sbp.from('items_public').select('*').eq('id', id).maybeSingle());
-// The latest poems other than this one, for "More from Fabris".
-export const listMore = (excludeId) =>
-  withYouTube((media) => media(sbp.from('items_public').select('id,title,public_thumb_key').neq('id', excludeId)).order('published_at', { ascending: false }).limit(4));
 export const listComments = (id) =>
   must(sbp.from('comments').select('id,user_id,nickname,body,created_at').eq('item_id', id).order('created_at', { ascending: false }).limit(100));
 
@@ -83,25 +80,13 @@ export function saveProgress(params, { keepalive = false, token = '' } = {}) {
 }
 export const recordOutbound = (id) => { try { sbp.rpc('record_outbound', { p_item: id }).then(() => {}, () => {}); } catch { /* best effort */ } };
 export const myHistory = (limit = 50) => must(sbp.rpc('my_history', { p_limit: limit }));
-export const hideHistory = (id) => must(sbp.rpc('hide_history', { p_item: id }));
 export const myReactionsList = (limit = 50) => must(sbp.rpc('my_reactions', { p_limit: limit }));
 
-// ---- suggestions (migration 015). The ranking happens in the database; these only ask for it. A visitor with no
-// account gets New and most liked. Every call fails quietly (null), so a page without the migration still works.
+// ---- suggestions (migration 019, the points engine). The ranking happens in the database; these only ask for it. A visitor
+// with no account gets newest first. Both calls fail quietly (null), so a page without the migration still works.
 async function rpcRows(name, params) { try { const r = await must(sbp.rpc(name, params)); return Array.isArray(r) ? r : []; } catch { return null; } }
 export const feedRanked = (limit = 60) => rpcRows('suggest_feed', { p_limit: limit });
-export const relatedRanked = (id, limit = 6) => rpcRows('suggest_related', { p_item: id, p_limit: limit });
-export const continueRows = (limit = 10) => rpcRows('continue_items', { p_limit: limit });
-export const itemsByIds = async (ids) => {
-  if (!ids.length) return [];
-  try { return await must(sbp.from('items_public').select('id,title,public_thumb_key,duration,kind,thumb_kind').in('id', ids)); } catch { return []; }
-};
-export function logImpressions(surface, ids, ranks) {
-  try { sbp.rpc('log_impressions', { p_surface: surface, p_items: ids, p_ranks: ranks }).then(() => {}, () => {}); } catch { /* best effort */ }
-}
-export function logTap(surface, id) {
-  try { sbp.rpc('log_tap', { p_surface: surface, p_item: id }).then(() => {}, () => {}); } catch { /* best effort */ }
-}
+export const relatedRanked = (id) => rpcRows('suggest_related', { p_item: id });
 
 // ---- smart search (migration 016)
 // The tags, their types, the aliases and which item has which tag, for the search that runs in the browser. Tags that cannot

@@ -1,51 +1,23 @@
-// Settings > Suggestions: the four numbers that tune the engine, a button to rebuild the groups, and what the engine can
-// tell you: groups (size and favourite tags only, never who), how often each place's suggestions are tapped, and how far
-// people get in each item. Everything here is an aggregate; no viewer is ever shown.
+// Settings > Favourites: what viewers like most, in points (view 0.5, like 1, comment 1.5; migration 019), then what people
+// searched for. Everything here is a total across all members; no viewer is ever shown.
 import { sb } from '../../shared/supabase.js';
 import { h, toast } from './ui.js';
 import { addAlias, loadCatalog } from './tags.js';
 
-const FIELDS = [
-  ['window', 'Plays that shape a viewer\u2019s taste', 3, 30, 1, 'The latest plays counted for each viewer. Fewer reacts faster.'],
-  ['fade', 'How much an older play counts', 0.5, 0.95, 0.05, 'Each older play counts this share of the one after it. Lower forgets faster.'],
-  ['groups', 'Number of taste groups', 1, 8, 1, 'About 3 to 5 suits 50 to 150 viewers.'],
-  ['refresh_minutes', 'Rebuild the groups every (minutes)', 15, 1440, 15, 'Which groups a viewer is near is always worked out fresh; this is how often the groups themselves are rebuilt.'],
-];
-const SURFACES = { feed: 'Home feed', related: 'More from Fabris', end: 'End card', search: 'Search' };
+const KINDS = { audio: 'Audio', video: 'Video', live: 'Live' };
+const count = (n, word) => `${n} ${word}${Number(n) === 1 ? '' : 's'}`;
 
 export function suggestPanel({ compact = false } = {}) {
-  const box = h('div', { class: 'panel' }, h('h3', {}, 'Suggestions'), h('p', { class: 'muted small' }, 'Loading\u2026'));
+  const box = h('div', { class: 'panel' }, h('h3', {}, 'Favourites'), h('p', { class: 'muted small' }, 'Loading\u2026'));
   async function paint() {
     try {
-      const [set, ov] = await Promise.all([
-        sb.from('suggest_settings').select('key,value'),
-        sb.rpc('suggest_overview'),
-      ]);
-      if (set.error || ov.error) throw (set.error || ov.error);
-      const val = Object.fromEntries((set.data || []).map((r) => [r.key, r.value]));
-      const inputs = FIELDS.map(([key, label, min, max, step, help]) => {
-        const input = h('input', { type: 'number', min, max, step, value: val[key] ?? '', inputmode: 'decimal', 'aria-label': label });
-        return { key, input, row: h('div', { class: 'stack' }, h('label', { class: 'small' }, label), input, h('p', { class: 'muted small' }, help)) };
-      });
-      const save = h('button', { class: 'btn small primary', type: 'button' }, 'Save');
-      save.onclick = async () => {
-        save.disabled = true;
-        try {
-          const rows = inputs.map(({ key, input }) => ({ key, value: Number(input.value) })).filter((r) => Number.isFinite(r.value));
-          const { error } = await sb.from('suggest_settings').upsert(rows, { onConflict: 'key' });
-          if (error) throw error;
-          toast('Saved.');
-        } catch (e) { toast(e.message || String(e)); }
-        save.disabled = false;
-      };
-      const rebuild = h('button', { class: 'btn small', type: 'button' }, 'Rebuild groups now');
-      rebuild.onclick = async () => {
-        rebuild.disabled = true;
-        try { const { error } = await sb.rpc('rebuild_groups_now'); if (error) throw error; toast('Groups rebuilt.'); await paint(); }
-        catch (e) { toast(e.message || String(e)); rebuild.disabled = false; }
-      };
-
+      const ov = await sb.rpc('favourites_overview');
+      if (ov.error) throw ov.error;
       const o = ov.data || {};
+      const list = (rows, line) => rows && rows.length
+        ? h('ul', { class: 'list' }, rows.map((r) => h('li', {}, line(r))))
+        : h('p', { class: 'muted small' }, 'No points yet.');
+
       // What people searched (migration 016). No identities exist in it. Missing before that migration: the section just hides.
       const sr = await sb.rpc('search_overview');
       const so = sr.error ? null : sr.data || {};
@@ -72,34 +44,19 @@ export function suggestPanel({ compact = false } = {}) {
         ...sec('Searched, only part found', `${(so.partial || []).length}`, termList(so.partial, 'None yet.')),
         ...sec('Suggested words (aliases)', `${(so.suggestions || []).length}`, suggest),
       ] : [];
-      // Items suggested least on the end card and in More from Fabris (migration 018). Hidden before that migration.
-      const cv = await sb.rpc('suggest_coverage');
-      const cover = cv.error ? [] : sec('Suggested least (last 30 days)', `${(cv.data || []).length} items`,
-        (cv.data || []).length
-          ? h('ul', { class: 'list' }, cv.data.map((r) => h('li', {}, `${r.title || 'Untitled'}: shown ${r.shown}, tapped ${r.tapped}`)))
-          : h('p', { class: 'muted small' }, 'No published items yet.'));
-      const groups = (o.groups || []).length
-        ? h('ul', { class: 'list' }, o.groups.map((g) => h('li', {}, `Group ${g.id}: ${g.size} viewer${g.size === 1 ? '' : 's'}${g.tags?.length ? ' \u00b7 ' + g.tags.join(', ') : ''}`)))
-        : h('p', { class: 'muted small' }, 'No groups yet. They appear once viewers have played a few items.');
-      const surfaces = (o.surfaces || []).length
-        ? h('ul', { class: 'list' }, o.surfaces.map((s) => h('li', {}, `${SURFACES[s.surface] || s.surface}: shown ${s.shown}, tapped ${s.tapped}${s.shown ? ` (${Math.round((s.tapped / s.shown) * 100)}%)` : ''}`)))
-        : h('p', { class: 'muted small' }, 'Nothing shown yet.');
-      const items = (o.items || []).length
-        ? h('ul', { class: 'list' }, o.items.map((i) => h('li', {}, `${i.title || 'Untitled'}: ${i.plays} play${i.plays === 1 ? '' : 's'}, ${i.viewers} viewer${i.viewers === 1 ? '' : 's'}${i.avg_completion != null ? `, ${Math.round(i.avg_completion * 100)}% of it heard on average` : ''}`)))
-        : h('p', { class: 'muted small' }, 'No plays yet.');
 
-      box.replaceChildren(h('h3', {}, 'Suggestions'),
-        h('p', { class: 'muted small' }, 'Tune how the engine reads viewers. These are aggregates: you never see who a group or a number belongs to.'),
-        ...inputs.map((x) => x.row), h('div', { class: 'row' }, save, rebuild),
-        ...sec('Taste groups', `${(o.groups || []).length}`, o.built_at ? h('p', { class: 'muted small' }, `Last built ${new Date(o.built_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`) : null, groups),
-        ...sec('Where suggestions are tapped', `${(o.surfaces || []).length} places`, surfaces),
-        ...sec('How items are played', `${(o.items || []).length} items`, items), ...cover,
+      box.replaceChildren(h('h3', {}, 'Favourites'),
+        h('p', { class: 'muted small' }, 'Points: a view 0.5, a like 1, a comment 1.5 (once per item). These are totals across all members: you never see who gave them.'),
+        ...sec('Most favourite items', `${(o.items || []).length} items`,
+          list(o.items, (i) => `${i.title || 'Untitled'}: ${count(i.points, 'point')}, ${count(i.viewers, 'viewer')}, ${count(i.likes, 'like')}`)),
+        ...sec('Top tags by points', `${(o.tags || []).length} tags`, list(o.tags, (t) => `${t.name}: ${count(t.points, 'point')}`)),
+        ...sec('Points by item kind', `${(o.kinds || []).length} kinds`, list(o.kinds, (k) => `${KINDS[k.kind] || k.kind}: ${count(k.points, 'point')}`)),
         ...searchSection);
     } catch (e) {
-      const missing = /suggest_overview|suggest_settings|schema cache|does not exist/i.test(String(e?.message || e));
-      box.replaceChildren(h('h3', {}, 'Suggestions'), h('p', { class: 'muted small' }, missing ? 'Not set up yet. Run migration 015 in Supabase, then come back.' : 'Could not load: ' + (e?.message || e)));
+      const missing = /favourites_overview|schema cache|does not exist/i.test(String(e?.message || e));
+      box.replaceChildren(h('h3', {}, 'Favourites'), h('p', { class: 'muted small' }, missing ? 'Not set up yet. Run migration 019 in Supabase, then come back.' : 'Could not load: ' + (e?.message || e)));
     }
   }
-  if (navigator.onLine) paint(); else box.replaceChildren(h('h3', {}, 'Suggestions'), h('p', { class: 'muted small' }, 'Needs internet.'));
+  if (navigator.onLine) paint(); else box.replaceChildren(h('h3', {}, 'Favourites'), h('p', { class: 'muted small' }, 'Needs internet.'));
   return box;
 }

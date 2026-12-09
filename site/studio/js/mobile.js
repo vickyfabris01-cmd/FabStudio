@@ -83,7 +83,7 @@ export function moreView({ go }) {
       row({ icon: 'live', title: 'Live', sub: 'Lives and their recaps', onclick: () => go('live') })),
     group('Insight', row({ icon: 'performance', title: 'Performance', sub: 'Views, accounts and lives', onclick: () => go('performance') })),
     group('App', row({ icon: 'site', title: 'Site', sub: 'Open the public pages', onclick: () => go('site') }),
-      row({ icon: 'settings', title: 'Settings', sub: 'Sync, tags and suggestions', onclick: () => go('settings') })));
+      row({ icon: 'settings', title: 'Settings', sub: 'Sync, tags and favourites', onclick: () => go('settings') })));
 }
 
 /* ---------- Tags: the list ---------- */

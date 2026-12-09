@@ -8,7 +8,7 @@ import { downloadName, extOf } from '../shared/dl-name.js';
 import { drawScene, SCENE_W, SCENE_H } from '../shared/scene.js';
 import { isYouTubeId } from '../shared/youtube-id.js';
 import { createTracker, resumePoint } from './tracker.js';
-import { consumeTap, rememberTap, watchImpressions } from './suggest.js';
+import { consumeTap, rememberTap } from './suggest.js';
 import { card } from './cards.js';
 
 const svg = (inner, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="${cls}">${inner}</svg>`;
@@ -240,9 +240,9 @@ async function main() {
   // YouTube (below). A leftover post that has no file of its own shows a card with that button instead of a player.
   const ytId = isYouTubeId(item.youtube_id) ? item.youtube_id : '';
   const ytLinkOnly = !!ytId && !item.public_media_key;
-  // Arrived by tapping a card inside the site? Then the page may start playing by itself (below). The tap is counted here.
+  // Arrived by tapping a card inside the site? Then the page may start playing by itself (below).
   const arrival = consumeTap(id);
-  let relatedFirst = null;   // the top "More from Fabris" pick, shown on the end card
+  let relatedFirst = null;   // up next on the end card: the first unplayed "More from Fabris" pick
   // Lock-screen and notification controls (play, pause, skip back and forward, seek) while this plays.
   function setSession() {
     const ms = navigator.mediaSession;
@@ -290,7 +290,7 @@ async function main() {
         again.onclick = () => { clearAgain(); try { m.currentTime = 0; } catch { /* starts from the top anyway */ } m.play().catch(() => {}); };
         const row = h('div', { class: 'endrow' }, again);
         end = h('div', { class: 'endscreen' }, row);
-        // The next most relevant item, on the same screen: replay, or play this one.
+        // The up-next item, on the same screen: replay, or play this one.
         if (relatedFirst) {
           const next = relatedFirst;
           const nt = data.mediaUrl(next.public_thumb_key);
@@ -310,7 +310,6 @@ async function main() {
             rememberTap('end', next.id);
             if (window.fpNav) window.fpNav(`/poem/?id=${next.id}`); else location.href = `/poem/?id=${next.id}`;
           }, 1000);
-          data.logImpressions('end', [next.id], [1]);
         }
         slot.append(end);
       });
@@ -555,20 +554,20 @@ async function main() {
   const moreGrid = h('div', { class: 'pgrid sidegrid' });
   const moreBox = h('section', { class: 'more sidefeed' }, h('h2', {}, 'More from Fabris'), moreGrid);
   moreBox.hidden = true;
+  let moreForMember = null;   // who the six were picked for: signing in on this page picks them again
   async function loadMore() {
+    moreForMember = isMember();
     try {
-      // Ranked for this viewer by the database (leaning to items like this one, skipping what they finished); the rest follow by date.
-      // Before the database update, or if it cannot answer, it is simply the latest others.
-      const [ranked, all] = await Promise.all([data.relatedRanked(id, 20).catch(() => []), data.listItems()]);
+      // Six picks in slot order, made by the database (migration 019). Before that update, or if it cannot answer, the section stays hidden.
+      const [rows, all] = await Promise.all([data.relatedRanked(id), data.listItems()]);
       const by = new Map(all.map((r) => [r.id, r]));
-      const first = (ranked || []).map((r) => by.get(r.item_id)).filter((r) => r && r.id !== id);
-      const seen = new Set(first.map((r) => r.id));
-      const others = [...first, ...all.filter((r) => r.id !== id && !seen.has(r.id))].slice(0, 24);
-      if (!others.length) return;
-      relatedFirst = others[0];
-      moreGrid.replaceChildren(...others.map((it, i) => card(it, i + 1, 'related')));
+      // An older pick can fall outside the list's limit, so it is fetched by itself.
+      const picks = (await Promise.all((rows || []).map(async (r) => ({ played: r.played, it: by.get(r.item_id) || await data.getItem(r.item_id).catch(() => null) }))))
+        .filter((x) => x.it);
+      if (!picks.length) return;
+      relatedFirst = (picks.find((x) => !x.played) || picks[0]).it;
+      moreGrid.replaceChildren(...picks.map((x, i) => card(x.it, i + 1, 'related')));
       moreBox.hidden = false;
-      watchImpressions(moreGrid, 'related');
     } catch { /* the section simply stays hidden */ }
   }
 
@@ -659,6 +658,6 @@ async function main() {
   loadComments();
   loadMore();
   loadMine();
-  onAuth(() => { loadMine(); loadComments(); });
+  onAuth(() => { loadMine(); loadComments(); if (isMember() !== moreForMember) loadMore(); });
 }
 main();

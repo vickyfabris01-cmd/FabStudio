@@ -115,10 +115,7 @@ async function loadHistory() {
           t ? h('img', { src: t, alt: '', loading: 'lazy' }) : h('div', { class: 'ph' }),
           h('span', { class: 'ct' }, r.title || 'Untitled'),
           h('span', { class: 'cbar' }, h('i', { style: `width:${pct}%` })),
-          h('span', { class: 'cm' }, r.last_finished ? 'Finished' : `${fmtDur(r.last_position)} of ${fmtDur(r.item_duration)}`)),
-        h('button', { class: 'pf-hx', type: 'button', 'aria-label': `Remove ${r.title || 'this entry'} from history`, onclick: async () => {
-          try { await data.hideHistory(r.item_id); wrap.remove(); if (!list.children.length) $('histcard').hidden = true; } catch { toast('Could not remove it. Try again.'); }
-        } }, '×'));
+          h('span', { class: 'cm' }, r.last_finished ? 'Finished' : `${fmtDur(r.last_position)} of ${fmtDur(r.item_duration)}`)));
       return wrap;
     }));
     $('histcard').hidden = false;

@@ -25,7 +25,8 @@ const ICONS = {
 const clock = (s) => { s = Math.round(Number(s) || 0); if (!s) return ''; const m = Math.floor(s / 60); const r = s % 60; return `${m}:${String(r).padStart(2, '0')}`; };
 const isVideo = (it) => it.kind === 'video' || /^video\//.test(it.mime || '');
 
-export function card(it, rank, surface = 'feed', why = null) {
+// why: search only (the words that matched). progress: 0 to 100 draws a bar showing where the viewer stopped.
+export function card(it, rank, surface = 'feed', why = null, progress = null) {
   const video = isVideo(it);
   const title = it.title || 'Untitled';
   const thumb = it.public_thumb_key ? mediaUrl(it.public_thumb_key) : '';
@@ -47,7 +48,8 @@ export function card(it, rank, surface = 'feed', why = null) {
     h('div', { class: 'pc-thumb' },
       thumb ? h('img', { class: 'pc-img', src: thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'pc-img ph' }),
       video ? h('span', { class: 'pc-play', 'aria-hidden': 'true' }, ic(ICONS.play, true)) : null,
-      h('span', { class: 'pc-type' }, ...kinds.map((k) => k[1]), len ? h('span', { class: 'pc-len' }, ` \u00b7 ${len}`) : null)),
+      h('span', { class: 'pc-type' }, ...kinds.map((k) => k[1]), len ? h('span', { class: 'pc-len' }, ` \u00b7 ${len}`) : null),
+      progress != null ? h('span', { class: 'cbar' }, h('i', { style: `width:${progress}%` })) : null),
     h('div', { class: 'pc-row' },
       h('img', { class: 'pc-av', src: '/img/fabris-poet-mark.png', alt: '', width: 36, height: 36, loading: 'lazy' }),
       h('div', { class: 'pc-bar' },

@@ -1,14 +1,10 @@
 // The search box on the search page: it filters as the viewer types.
 // History (signed-in viewers) and Fabris's not-found log do not depend on pressing Search, because almost nobody does with
-// search-as-you-type. A query is "settled" once it has been idle for about 1.5 seconds (3 or more letters). The latest
-// settled query is committed ONCE when the viewer leaves it: clears the box, taps a result, taps away, or closes the page.
+// search-as-you-type. The latest query (3 or more letters) is committed ONCE when the viewer leaves it: clears the box, taps a result, taps away, or closes the page.
 import { h } from '../shared/dom.js';
 import * as data from './data.js';
 import { isMember } from './auth-ui.js';
 import { buildIndex, search, bucketOf, norm } from './search.js';
-import { watchImpressions } from './suggest.js';
-
-const SETTLE_MS = 1500;
 
 // inline: true (the search page) shows the history as a list under the box whenever the box is empty, and focuses the box.
 // Without it, the history drops down when the box is focused. items: all published items. scoreOf(id): 0..1. showFeed(): draws the ranked grid again. makeCard(item, rank, surface, why).
@@ -23,8 +19,6 @@ export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fal
   let index = null;
   let loading = null;
   let last = null;                       // { q, res, bucket } the latest search that was run
-  let settleTimer = 0;
-  let stopWatch = null;
   let hideTimer = 0;
   const done = new Map();                // q -> { saved, logged } so each is committed once per visit
 
@@ -46,8 +40,6 @@ export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fal
   }
 
   function reset() {
-    clearTimeout(settleTimer);
-    if (stopWatch) { stopWatch(); stopWatch = null; }
     last = null;
     status.hidden = true;
   }
@@ -65,11 +57,6 @@ export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fal
       status.textContent = '';
     }
     status.hidden = !status.textContent;
-    clearTimeout(settleTimer);
-    if (last.q.length >= 3) settleTimer = setTimeout(() => {
-      if (stopWatch) stopWatch();
-      stopWatch = watchImpressions(grid, 'search');
-    }, SETTLE_MS);
   }
 
   async function onInput() {

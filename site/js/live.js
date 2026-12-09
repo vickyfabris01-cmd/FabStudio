@@ -149,12 +149,14 @@ async function main() {
     after.append(afterStats);
     try {
       const all = (await data.listItems()).filter((it) => it.id !== id);
-      const ranked = (await data.feedRanked(60)) || [];
+      const [ranked, related] = await Promise.all([data.feedRanked(60), data.relatedRanked(id)]);
       const byId = new Map(all.map((it) => [it.id, it]));
-      const picked = ranked.map((r) => byId.get(r.item_id)).filter(Boolean);
+      const itemsFor = (rows) => (rows || []).map((r) => byId.get(r.item_id)).filter(Boolean);
+      const picked = itemsFor(ranked);
       const suggested = (picked.length ? picked : all).slice(0, 4);
       const shown = new Set(suggested.map((it) => it.id));
-      const more = all.filter((it) => !shown.has(it.id)).slice(0, 4);
+      let more = itemsFor(related).filter((it) => !shown.has(it.id));
+      if (!more.length) more = all.filter((it) => !shown.has(it.id)).slice(0, 4);     // newest
       const section = (title, list) => (list.length ? h('section', {}, h('h2', {}, title), h('div', { class: 'pgrid' }, list.map((it, i) => card(it, i + 1, 'end')))) : null);
       after.append(...[section('Suggested for you', suggested), section('More from Fabris', more)].filter(Boolean));
     } catch { /* the thank you card stays on its own */ }

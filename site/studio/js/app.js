@@ -865,7 +865,7 @@ async function settingsView() {
     if (sub === 'publishing') return page('Publishing defaults', publishPanel);
     if (sub === 'hero') return page('Home page pictures', makeHero());
     if (sub === 'tags') return page('Tags', tagsListView({ openTag: (id) => open('tag:' + id) }));
-    if (sub === 'suggestions') return page('Suggestions', suggestPanel({ compact: true }));
+    if (sub === 'favourites') return page('Favourites', suggestPanel({ compact: true }));
     if (sub && sub.startsWith('tag:')) return h('section', { class: 'view m-settings' }, subHeader('Tag', 'Tags', toTags), tagDetailView({ tagId: sub.slice(4), back: toTags }));
     return h('section', { class: 'view m-settings' },
       h('div', { class: 'toolbar' }, h('h2', {}, 'Settings')),
@@ -876,7 +876,7 @@ async function settingsView() {
         row({ icon: 'mic', title: 'Recording', sub: p.raw ? 'Raw audio on' : 'Raw audio off', onclick: () => open('recording') })),
       group('Content',
         row({ icon: 'tag', title: 'Tags', sub: 'Names, types and other words', onclick: () => open('tags') }),
-        row({ icon: 'sparkles', title: 'Suggestions', sub: 'How items are suggested', onclick: () => open('suggestions') }),
+        row({ icon: 'sparkles', title: 'Favourites', sub: 'What viewers like most', onclick: () => open('favourites') }),
         row({ icon: 'image', title: 'Home page pictures', sub: 'The pictures on the home page', onclick: () => open('hero') }),
         row({ icon: 'send', title: 'Publishing defaults', sub: p.allowDownload !== false ? 'Downloads allowed on new items' : 'Downloads off on new items', onclick: () => open('publishing') })),
       h('p', { class: 'muted small m-email' }, owner?.email || ''),

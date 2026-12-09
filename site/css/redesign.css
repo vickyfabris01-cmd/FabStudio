@@ -109,6 +109,9 @@ a.pcard { display: block; position: static; aspect-ratio: auto; margin: 0; paddi
 .pcard .pc-type { position: absolute; top: auto; left: auto; right: .5rem; bottom: .5rem; padding: .15rem .5rem; gap: .35rem; backdrop-filter: none; -webkit-backdrop-filter: none; z-index: 1; border-radius: 6px; background: rgba(0,0,0,.72); color: #fff; }
 .pcard .pc-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; color: #fff; }
 .pc-type .ic.a { color: #a8dcc7; }
+/* how far the viewer got: a thin bar along the bottom edge of the picture */
+.pcard .cbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--line); z-index: 2; }
+.pcard .cbar i { display: block; height: 100%; background: var(--accent); }
 .pc-row { display: flex; gap: .7rem; padding: .7rem .2rem 0; }
 .pc-av { flex: none; width: 36px; height: 36px; box-sizing: border-box; padding: 5px; border-radius: 50%; background: #14121a; object-fit: contain; }
 .pc-bar { position: static; min-width: 0; padding: 0; background: none; }
