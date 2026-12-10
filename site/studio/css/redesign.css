@@ -161,3 +161,22 @@ input, textarea, select { border-radius: 14px; background: var(--inb); border: 1
 /* recap header: the title keeps its width and the numbers wrap below it on narrow screens */
 .rc-top > .grow { flex: 1 1 260px; min-width: 0; }
 .c-sound .row, .c-soundrow { align-items: center; }
+
+/* item page: comments scroll inside their own box, so many comments never make the page longer */
+.cm-scroll { max-height: 60vh; overflow: auto; overscroll-behavior: contain; padding-right: .3rem; }
+@media (max-width: 899px) { .cm-scroll { max-height: 50dvh; } }
+.item-wide .ip-side .panel { margin-top: 0; }
+
+/* item page: what Publish and Update still need */
+.ready { border: 1px solid var(--line); border-radius: 12px; padding: .5rem .8rem; margin: .5rem 0; }
+.ready p { margin: 0; }
+.ready-list { list-style: none; margin: .25rem 0 0; padding: 0; display: grid; gap: .15rem; font-size: .9rem; }
+.ready-list .ok { color: var(--muted); }
+.ready-list .no { color: var(--danger); }
+
+/* item page tags: on a laptop the groups sit side by side in columns (masonry); on a phone the list scrolls in its own box */
+.tg-panel.wide .tg-picks { display: block; columns: 220px; column-gap: .8rem; }
+.tg-panel.wide .tg-group { display: block; break-inside: avoid; margin: 0 0 .8rem; }
+.tg-head { padding: .6rem .9rem; font-weight: 600; display: flex; align-items: center; gap: .5rem; }
+.tg-panel.wide .tg-opts { grid-template-columns: 1fr; }
+.tg-panel:not(.wide) .tg-picks { max-height: 55dvh; overflow: auto; overscroll-behavior: contain; padding-right: .2rem; }

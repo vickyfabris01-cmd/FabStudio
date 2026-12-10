@@ -1,4 +1,5 @@
-// Thumbnails: from an uploaded image, from the title, or from a frame of a video.
+// Thumbnails: from a frame of the video version, from an uploaded image, or from the linked YouTube video's picture.
+// Nothing is drawn by itself: no title cards.
 // All are JPEG, at most 1280 px wide, so pages and link previews load fast.
 const W = 1280;
 const H = 720;
@@ -65,79 +66,29 @@ export function thumbFromVideo(blob, at) {
   });
 }
 
-function wrap(ctx, text, maxWidth, maxLines) {
-  // A word wider than the card (a file name with underscores, say) is cut into pieces so it never runs off the edge.
-  const words = text.split(/\s+/).filter(Boolean).flatMap((w) => {
-    if (ctx.measureText(w).width <= maxWidth) return [w];
-    const parts = [];
-    let cur = '';
-    for (const ch of w) {
-      if (cur && ctx.measureText(cur + ch).width > maxWidth) { parts.push(cur); cur = ch; } else cur += ch;
-    }
-    if (cur) parts.push(cur);
-    return parts;
-  });
-  const lines = [];
-  let line = '';
-  for (const w of words) {
-    const test = line ? line + ' ' + w : w;
-    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = w; }
-    else line = test;
+// The picture of a linked YouTube video, as a 16:9 card. The largest one YouTube has is used (the 4:3 ones are cropped,
+// which takes away their black bars). Throws when none can be read.
+const YT_SIZES = ['maxresdefault', 'sddefault', 'hqdefault'];
+async function ytBitmap(url) {
+  try {
+    const r = await fetch(url, { mode: 'cors', cache: 'no-store' });
+    if (!r.ok) return null;
+    return await createImageBitmap(await r.blob());
+  } catch {
+    // some browsers only allow it as an image with crossorigin set
+    const img = await new Promise((resolve) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => resolve(i); i.onerror = () => resolve(null); i.src = url; });
+    if (!img) return null;
+    try { return await createImageBitmap(img); } catch { return null; }
   }
-  if (line) lines.push(line);
-  if (lines.length > maxLines) {
-    lines.length = maxLines;
-    lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, '') + '…';
-  }
-  return lines;
 }
-
-const loadImg = (src) => new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => resolve(null); i.src = src; });
-
-// Looks for the title card. Number 0 is the original; "Redraw" steps through the others.
-export const TITLE_LOOKS = [
-  { a: '#14121a', b: '#241f30', accent: '#86c4ad', ring: 'rgba(134,196,173,0.14)', at: [W - 170, 150, 260] },
-  { a: '#1a1218', b: '#35202c', accent: '#e8a3b8', ring: 'rgba(232,163,184,0.15)', at: [170, H - 120, 250] },
-  { a: '#101a1b', b: '#1b3236', accent: '#8fd0e0', ring: 'rgba(143,208,224,0.14)', at: [W - 120, H - 90, 300] },
-  { a: '#1a1811', b: '#35311d', accent: '#e3c47c', ring: 'rgba(227,196,124,0.15)', at: [W - 260, 110, 200] },
-  { a: '#15111f', b: '#2c2350', accent: '#b8a0f4', ring: 'rgba(184,160,244,0.16)', at: [W / 2 + 120, H + 20, 330] },
-  { a: '#1b1313', b: '#3b211f', accent: '#ea7e74', ring: 'rgba(234,126,116,0.15)', at: [120, 120, 220] },
-];
-
-// A simple designed card: the poem title on a dark background with the Fabris Poet mark.
-export async function thumbFromTitle(title, label = 'Fabris Poet', look = 0) {
-  const L = TITLE_LOOKS[((look % TITLE_LOOKS.length) + TITLE_LOOKS.length) % TITLE_LOOKS.length];
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, L.a);
-  g.addColorStop(1, L.b);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = L.ring;
-  ctx.beginPath();
-  ctx.arc(L.at[0], L.at[1], L.at[2], 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = L.accent;
-  ctx.fillRect(90, 250, 90, 6);
-  ctx.fillStyle = '#ebe5d8';
-  ctx.font = '600 84px Georgia, "Times New Roman", serif';
-  ctx.textBaseline = 'top';
-  wrap(ctx, title || 'Untitled', W - 220, 4).forEach((l, i) => ctx.fillText(l, 90, 290 + i * 100));
-  const mark = await loadImg('/studio/icons/mark.png');
-  if (mark) {
-    const mh = 96;
-    ctx.drawImage(mark, 90, H - 64 - mh, Math.round((mark.width * mh) / mark.height), mh);
-  } else {
-    ctx.fillStyle = L.accent;
-    ctx.font = '600 34px Georgia, serif';
-    ctx.fillText('FabisPot', 90, H - 100);
+export async function thumbFromYouTube(videoId) {
+  for (const size of YT_SIZES) {
+    const bmp = await ytBitmap(`https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/${size}.jpg`);
+    if (!bmp) continue;
+    if (bmp.width <= 120) { bmp.close?.(); continue; }    // YouTube's grey "no picture" stand-in
+    try { return await thumbFromBitmap(bmp); }
+    catch { throw new Error('YouTube did not let the picture be copied. Save it from YouTube and upload it as an image.'); }
+    finally { bmp.close?.(); }
   }
-  ctx.fillStyle = '#9a93a8';
-  ctx.font = '30px system-ui, sans-serif';
-  ctx.textAlign = 'right';
-  ctx.fillText(label, W - 90, H - 98);
-  return toJpeg(c);
+  throw new Error('Could not get the picture of the YouTube video.');
 }

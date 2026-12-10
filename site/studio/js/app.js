@@ -31,6 +31,15 @@ const MORE_TABS = ['live', 'performance', 'settings'];   // pages that live insi
 let viewToken = 0;
 let editorFlush = null;
 let disposeView = null;
+// The open screen can ask before it is left (the item page does, when ticked tags are not saved): { ask() -> text, discard() }
+let leaveGuard = null;
+function mayLeave() {
+  const msg = leaveGuard?.ask?.();
+  if (!msg) return true;
+  if (!window.confirm(msg)) return false;
+  try { leaveGuard.discard?.(); } catch { /* nothing to drop */ }
+  return true;
+}
 let paintPill = null;
 let lastSeenSync = null;
 let homeBtn = null;
@@ -198,6 +207,7 @@ function renderShell() {
 function goTab(k) {
   if (isRecording()) return toast('Stop the recording first.');
   if (k === 'site') { window.open('/', '_blank', 'noopener'); return; }   // Site: the public pages, in a new tab
+  if (!mayLeave()) return;
   if (k === 'bake') return nav.bake();  state.tab = k;
   state.sub = null;
   state.liveId = null;
@@ -206,19 +216,20 @@ function goTab(k) {
   state.bake = null;
   return renderView();
 }
-const openLive = (id) => { state.tab = 'live'; state.liveId = id; state.poemId = null; state.itemId = null; state.bake = null; renderView(); };
-const openPoem = (id) => { state.tab = 'poems'; state.liveId = null; state.poemId = id; state.itemId = null; state.bake = null; renderView(); };
-const openItem = (id, prefill = {}) => { state.tab = 'studio'; state.itemId = id; state.prefill = prefill; state.poemId = null; state.bake = null; renderView(); };
+const openLive = (id) => { if (!mayLeave()) return; state.tab = 'live'; state.liveId = id; state.poemId = null; state.itemId = null; state.bake = null; renderView(); };
+const openPoem = (id) => { if (!mayLeave()) return; state.tab = 'poems'; state.liveId = null; state.poemId = id; state.itemId = null; state.bake = null; renderView(); };
+const openItem = (id, prefill = {}) => { if (id !== state.itemId && !mayLeave()) return; state.tab = 'studio'; state.itemId = id; state.prefill = prefill; state.poemId = null; state.bake = null; renderView(); };
 const nav = {
   openLive,
-  liveList: () => { state.liveId = null; renderView(); },
+  liveList: () => { if (!mayLeave()) return; state.liveId = null; renderView(); },
   open: openItem,
   back: () => {
+    if (!mayLeave()) return;
     if (backTo(STUDIO_LIST)) return;
     state.itemId = null; state.bake = null; renderView();
   },
   refresh: () => renderView(),
-  bake: () => { state.tab = 'studio'; state.itemId = null; state.poemId = null; state.bake = { poemId: null }; renderView(); },
+  bake: () => { if (!mayLeave()) return; state.tab = 'studio'; state.itemId = null; state.poemId = null; state.bake = { poemId: null }; renderView(); },
   pickBake: (id) => { state.bake = { poemId: id }; renderView(); },
 };
 
@@ -261,6 +272,7 @@ async function renderView() {
   try { disposeView?.(); } catch { /* ignore */ }
   disposeView = view._dispose || null;
   editorFlush = view._flush || null;
+  leaveGuard = view._leaveGuard || null;
   document.body.classList.toggle('baking', !!state.bake?.poemId);
   const here = state.bake ? 'bake' : state.tab;
   const lit = (MORE_TABS.includes(here) || here === 'bake') ? 'more' : here;   // More stays lit on the pages inside it (phone)
@@ -356,6 +368,7 @@ window.addEventListener('popstate', async (e) => {
     return;
   }
   if (isRecording()) { toast('Stop the recording first.'); return stay(); }
+  if (!mayLeave()) return stay();
   try { await editorFlush?.(); } catch { /* the poem is saved again on its next change */ }
   const snap = st.snap;
   at = target;
@@ -865,7 +878,7 @@ async function settingsView() {
     if (sub === 'publishing') return page('Publishing defaults', publishPanel);
     if (sub === 'hero') return page('Home page pictures', makeHero());
     if (sub === 'tags') return page('Tags', tagsListView({ openTag: (id) => open('tag:' + id) }));
-    if (sub === 'favourites') return page('Favourites', suggestPanel({ compact: true }));
+    if (sub === 'suggestions') return page('Suggestions', suggestPanel({ compact: true }));
     if (sub && sub.startsWith('tag:')) return h('section', { class: 'view m-settings' }, subHeader('Tag', 'Tags', toTags), tagDetailView({ tagId: sub.slice(4), back: toTags }));
     return h('section', { class: 'view m-settings' },
       h('div', { class: 'toolbar' }, h('h2', {}, 'Settings')),
@@ -876,7 +889,7 @@ async function settingsView() {
         row({ icon: 'mic', title: 'Recording', sub: p.raw ? 'Raw audio on' : 'Raw audio off', onclick: () => open('recording') })),
       group('Content',
         row({ icon: 'tag', title: 'Tags', sub: 'Names, types and other words', onclick: () => open('tags') }),
-        row({ icon: 'sparkles', title: 'Favourites', sub: 'What viewers like most', onclick: () => open('favourites') }),
+        row({ icon: 'sparkles', title: 'Suggestions', sub: 'How items are suggested', onclick: () => open('suggestions') }),
         row({ icon: 'image', title: 'Home page pictures', sub: 'The pictures on the home page', onclick: () => open('hero') }),
         row({ icon: 'send', title: 'Publishing defaults', sub: p.allowDownload !== false ? 'Downloads allowed on new items' : 'Downloads off on new items', onclick: () => open('publishing') })),
       h('p', { class: 'muted small m-email' }, owner?.email || ''),

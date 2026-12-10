@@ -5,8 +5,8 @@ import { sb } from '../../shared/supabase.js';
 import { db, now, BASE_FIELDS } from './db.js';
 import { syncSoon, syncAndWait } from './sync.js';
 import { unpublishItem, deleteItemFiles, fetchMedia, deleteMedia } from './api.js';
-import { requestPublish, jobFor, isBusy, onPublishJobs } from './publisher.js';
-import { thumbFromImage, thumbFromTitle, thumbFromVideo } from './thumbs.js';
+import { requestPublish, jobFor, isBusy, onPublishJobs, publishProblem, missingForPublish } from './publisher.js';
+import { thumbFromVideo, thumbFromYouTube } from './thumbs.js';
 import { pickThumbnail } from './thumb-picker.js';
 import { createSelection, selectBar, tickBox } from './select.js';
 import { downloadName, extOf } from '../../shared/dl-name.js';
@@ -65,10 +65,10 @@ function itemRow(o) {
   const t = now();
   return {
     id: o.id, kind: o.kind, poemId: o.poemId || null, title: o.title, description: '', poemTitle: '', poemStanzas: [],
-    mime: o.mime, duration: o.duration, mediaKey: `items/${o.id}.${extFor(o.mime, o.name || '')}`, thumbKey: `thumbs/${o.id}.jpg`,
+    mime: o.mime, duration: o.duration, mediaKey: `items/${o.id}.${extFor(o.mime, o.name || '')}`, thumbKey: o.thumb ? `thumbs/${o.id}.jpg` : null,
     publicMediaKey: null, publicThumbKey: null, status: 'draft', publishedAt: null, commentsEnabled: true, reactionsEnabled: true,
-    createdAt: t, updatedAt: t, dirty: 1, remote: 0, blob: o.blob, thumbBlob: o.thumb, mediaPending: 1, thumbPending: 1,
-    thumbKind: o.thumbKind || 'title', needsRepublish: 0, allowDownload: allowDownloadDefault(),
+    createdAt: t, updatedAt: t, dirty: 1, remote: 0, blob: o.blob, thumbBlob: o.thumb || undefined, mediaPending: 1, thumbPending: o.thumb ? 1 : 0,
+    thumbKind: o.thumb ? (o.thumbKind || 'video') : null, needsRepublish: 0, allowDownload: allowDownloadDefault(),
     ...(o.bakeId ? { bakeId: o.bakeId } : {}),
   };
 }
@@ -77,9 +77,9 @@ function itemRow(o) {
 export async function createDraftFromBake(bake) {
   const poem = bake.poemId ? await db.poems.get(bake.poemId) : null;
   const title = poem && !poem.deletedAt ? poemLabel(poem) : 'Baked poem';
-  const thumb = await thumbFromTitle(title);
   const id = crypto.randomUUID();
-  await db.items.put(itemRow({ id, kind: 'audio', poemId: bake.poemId, title, mime: bake.mime || bake.blob.type, duration: bake.duration, blob: bake.blob, thumb, bakeId: bake.id }));
+  // no thumbnail yet: it is taken from the video version when that is added
+  await db.items.put(itemRow({ id, kind: 'audio', poemId: bake.poemId, title, mime: bake.mime || bake.blob.type, duration: bake.duration, blob: bake.blob, bakeId: bake.id }));
   syncSoon();
   return id;
 }
@@ -114,6 +114,7 @@ export async function setAltFile(id, file) {
     const d = await probeDuration(file);
     if (d > LIMITS.videoSeconds) return `Videos can be at most ${Math.round(LIMITS.videoSeconds / 60)} minutes.`;
     await putAlt(row, { blob: file, mime: file.type || 'video/mp4', ext: 'mp4', duration: d });
+    await frameIfNoThumb(row.id, file);
     return '';
   }
   const ext = extFor(file.type, file.name);
@@ -121,6 +122,19 @@ export async function setAltFile(id, file) {
   if (file.size > LIMITS.audioMB * MB) return `Audio can be at most ${LIMITS.audioMB} MB.`;
   await putAlt(row, { blob: file, mime: file.type || 'audio/mpeg', ext, duration: await probeDuration(file) });
   return '';
+}
+
+// An item with no thumbnail takes one from a frame of its video. A thumbnail that is already there is never replaced.
+export async function frameIfNoThumb(id, video) {
+  const row = await db.items.get(id);
+  if (!row || row.thumbKey || !video) return;
+  let blob;
+  try { blob = await thumbFromVideo(video); } catch { return; }   // Edit thumbnail is still there
+  await db.items.update(id, {
+    thumbKey: `thumbs/${id}.jpg`, thumbBlob: blob, thumbPending: 1, thumbKind: 'video',
+    updatedAt: now(), dirty: 1, ...(row.status === 'published' ? { needsRepublish: 1 } : {}),
+  });
+  syncSoon();
 }
 
 // Saves a second version on the item (replacing any earlier one).
@@ -162,17 +176,18 @@ export async function addAudioToYoutubePost(id, file) {
   if (problem) return problem;
   const ext = extFor(file.type, file.name);
   const mime = file.type || 'audio/mpeg';
-  // the picture stays the one it has on the public page; when that cannot be read, a card with the title is made
+  // the picture stays the one it has on the public page; when that cannot be read, the YouTube picture is used,
+  // and when that fails too the item has no thumbnail until one is chosen (Update asks for it)
   let thumb = null;
-  let thumbKind = 'custom';
+  let thumbKind = 'image';
   try {
     if (row.publicThumbKey) { const r = await fetch(publicUrl(row.publicThumbKey)); if (r.ok) thumb = await r.blob(); }
-  } catch { /* the title card below is used */ }
-  if (!thumb || !thumb.size) { thumb = await thumbFromTitle(row.title || 'Untitled'); thumbKind = 'title'; }
+  } catch { /* the YouTube picture is tried next */ }
+  if (!thumb || !thumb.size) { try { thumb = await thumbFromYouTube(row.youtubeId); thumbKind = 'youtube'; } catch { thumb = null; } }
   await db.items.update(id, {
     kind: 'audio', mime, blob: file, duration: await probeDuration(file),
     mediaKey: `items/${id}.${ext}`, mediaPending: 1,
-    thumbKey: `thumbs/${id}.jpg`, thumbBlob: thumb, thumbPending: 1, thumbKind,
+    ...(thumb ? { thumbKey: `thumbs/${id}.jpg`, thumbBlob: thumb, thumbPending: 1, thumbKind } : {}),
     allowDownload: row.allowDownload ?? allowDownloadDefault(),
     updatedAt: now(), dirty: 1, needsRepublish: 1,
   });
@@ -196,6 +211,7 @@ export async function replaceMainFile(id, file) {
     updatedAt: now(), dirty: 1, ...(row.status === 'published' ? { needsRepublish: 1 } : {}),
   });
   syncSoon();
+  if (row.kind === 'video') await frameIfNoThumb(id, file);
   return '';
 }
 
@@ -267,9 +283,10 @@ export async function createDraftFromFile(kind, file) {
   if (problem) throw new Error(problem);
   const duration = await probeDuration(file);
   const title = file.name.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim() || 'Untitled';
-  let thumb;
-  let thumbKind = 'title';
-  try { if (kind === 'video') { thumb = await thumbFromVideo(file); thumbKind = 'video'; } else thumb = await thumbFromTitle(title); } catch { thumb = await thumbFromTitle(title); thumbKind = 'title'; }
+  // a video gives its own thumbnail (a frame near the start); an audio file has none until its video is added
+  let thumb = null;
+  if (kind === 'video') { try { thumb = await thumbFromVideo(file); } catch { thumb = null; } }
+  const thumbKind = 'video';
   const id = crypto.randomUUID();
   const mime = file.type || (kind === 'video' ? 'video/mp4' : 'audio/mpeg');
   const row = itemRow({ id, kind, title, mime, duration, blob: file, thumb, thumbKind, name: file.name });
@@ -487,6 +504,8 @@ export async function publishListView(nav) {
         class: 'btn small primary', type: 'button',
         onclick: (e) => {
           e.stopPropagation();
+          const missing = publishProblem(r);
+          if (missing) { toast(missing); nav.open(r.id); return; }
           requestPublish(r.id, r.title);
           toast(navigator.onLine ? 'Publishing in the background. You can keep using the app.' : 'It will publish when you are back online.');
         },
@@ -590,8 +609,8 @@ export async function itemView(id, nav, prefill = {}) {
 
   /* new item: choose source, thumbnail, details, then save as draft */
   let src = null;     // { kind, blob, mime, duration, name }
-  let thumb = null;   // JPEG blob
-  let thumbKind = 'title'; // where it came from: title, image or video
+  let thumb = null;   // JPEG blob (none until a video gives a frame, or one is chosen)
+  let thumbKind = 'video'; // where it came from: video, image or youtube
   const srcInfo = h('p', { class: 'muted' }, 'Choose what to publish.');
   const preview = h('img', { class: 'thumb big', alt: 'Thumbnail preview', hidden: true });
   const showThumb = (blob, kind = 'custom') => { thumb = blob; thumbKind = kind; withUrl(blob, preview); preview.hidden = false; };
@@ -625,15 +644,14 @@ export async function itemView(id, nav, prefill = {}) {
     bakeSel, srcInfo);
   bakeSel.onchange = () => useBake(baked.find((b) => b.id === bakeSel.value));
 
-  let thumbLook = 0;
   const thumbPanel = h('div', { class: 'panel' }, h('h3', {}, '2. Thumbnail'),
-    h('p', { class: 'muted small' }, 'Leave it and a title card is drawn for you. Or upload an image, redraw the card, or pick a frame of a video.'),
+    h('p', { class: 'muted small' }, 'A video gives a frame from its start; pick another moment or upload an image. An audio item gets its thumbnail when its video version is added on the item page.'),
     preview,
     h('div', { class: 'seg' }, h('button', {
       class: 'btn', type: 'button',
       onclick: async () => {
-        const r = await pickThumbnail({ title: title.value.trim() || 'Untitled', video: src?.kind === 'video' ? src.blob : null, current: thumb, look: thumbLook });
-        if (r) { showThumb(r.blob, r.kind); thumbLook = r.look; }
+        const r = await pickThumbnail({ video: src?.kind === 'video' ? src.blob : null, current: thumb });
+        if (r) showThumb(r.blob, r.kind);
       },
     }, 'Choose thumbnail')));
 
@@ -644,18 +662,17 @@ export async function itemView(id, nav, prefill = {}) {
       if (!title.value.trim()) return toast('Give it a title.');
       save.disabled = true;
       try {
-        const blob = thumb || await thumbFromTitle(title.value.trim());
         const t = now();
         // A video also gets its audio version, taken out of the file without re-encoding.
         const alt = src.kind === 'video' ? await audioOfVideo(id, src.blob) : {};
         await db.items.put({
           id, kind: src.kind, poemId: poemSel.value || null, title: title.value.trim(), description: desc.value.trim(),
           poemTitle: '', poemStanzas: [], mime: src.mime, duration: src.duration,
-          mediaKey: `items/${id}.${extFor(src.mime, src.name)}`, thumbKey: `thumbs/${id}.jpg`,
+          mediaKey: `items/${id}.${extFor(src.mime, src.name)}`, thumbKey: thumb ? `thumbs/${id}.jpg` : null,
           publicMediaKey: null, publicThumbKey: null, status: 'draft', publishedAt: null,
           commentsEnabled: comments.checked, reactionsEnabled: reactions.checked,
-          createdAt: t, updatedAt: t, dirty: 1, remote: 0, blob: src.blob, thumbBlob: blob, mediaPending: 1, thumbPending: 1,
-          thumbKind: thumb ? thumbKind : 'title', thumbVariant: thumbLook, needsRepublish: 0, allowDownload: allowDl.checked, ...alt,
+          createdAt: t, updatedAt: t, dirty: 1, remote: 0, blob: src.blob, thumbBlob: thumb || undefined, mediaPending: 1, thumbPending: thumb ? 1 : 0,
+          thumbKind: thumb ? thumbKind : null, needsRepublish: 0, allowDownload: allowDl.checked, ...alt,
         });
         syncSoon();
         toast('Draft saved. It uploads when you are online.');
@@ -760,21 +777,10 @@ async function existingView(first, nav) {
     put(titleBox, titleText, penBtn('Edit title', editTitle));
   };
   async function changeTitle(t) {
-    const patch = { title: t, updatedAt: now(), dirty: 1 };
-    // The thumbnail card shows the title, so it is redrawn with it. Pictures you chose yourself stay.
-    let kind = item.thumbKind;
-    if (fromYt()) { await db.items.update(id, { title: t, updatedAt: now(), dirty: 1 }); item = await db.items.get(id); syncSoon(); showTitle(); paintStatus(); toast('Saved.'); return; }
-    if (!kind) kind = confirm('Also update the thumbnail card to show the new title?\nChoose Cancel to keep the current picture.') ? 'title' : 'custom';
-    if (kind === 'title') {
-      patch.thumbBlob = await thumbFromTitle(t, 'Fabris Poet', item.thumbVariant || 0);
-      patch.thumbPending = 1;
-      if (published()) patch.needsRepublish = 1;
-    }
-    patch.thumbKind = kind;
-    await db.items.update(id, patch);
+    // The thumbnail is a picture, so a new title never changes it.
+    await db.items.update(id, { title: t, updatedAt: now(), dirty: 1 });
     item = await db.items.get(id);
     syncSoon();
-    setThumb();
     showTitle();
     paintStatus();
     paintActions();
@@ -841,14 +847,17 @@ async function existingView(first, nav) {
     players.forEach((p) => p.setThumb(thumbUrl));
     if (old) URL.revokeObjectURL(old);
   }
-  if (!item.thumbBlob && navigator.onLine) {
+  if (!item.thumbBlob && item.thumbKey && navigator.onLine) {
     fetchMedia(item.thumbKey).then(async (b) => { await db.items.update(id, { thumbBlob: b }); item = await db.items.get(id); setThumb(); }).catch(() => {});
   }
   async function editThumb() {
-    const row = await db.items.get(id);
-    const r = await pickThumbnail({ title: item.title || 'Untitled', video: item.kind === 'video' ? row?.blob || null : null, current: item.thumbBlob || null, look: item.thumbVariant || 0 });
+    // the frames come from the video version, whichever file it is (the item's own, or the second version of an audio item)
+    const hasVid = item.kind === 'video' || (item.kind === 'audio' && !!item.altKey);
+    const video = !hasVid ? null : item.kind === 'video' ? await getPrimaryBlob() : await getAltBlob();
+    if (hasVid && !video) toast('The video is not on this device yet, so frames cannot be picked. Connect to the internet, or upload an image.');
+    const r = await pickThumbnail({ video, youtubeId: item.youtubeId || null, current: item.thumbBlob || null });
     if (!r) return;
-    await db.items.update(id, { thumbBlob: r.blob, thumbPending: 1, thumbKind: r.kind, thumbVariant: r.look, updatedAt: now(), dirty: 1, ...(published() ? { needsRepublish: 1 } : {}) });
+    await db.items.update(id, { thumbKey: item.thumbKey || `thumbs/${id}.jpg`, thumbBlob: r.blob, thumbPending: 1, thumbKind: r.kind, updatedAt: now(), dirty: 1, ...(published() ? { needsRepublish: 1 } : {}) });
     item = await db.items.get(id);
     syncSoon();
     setThumb();
@@ -943,7 +952,19 @@ async function existingView(first, nav) {
   const isAudioItem = () => item.kind === 'audio';
   const screensBox = h('div', { class: 'screens' });
   const sceneBox = h('div', {});   // Screen settings card (audio items only)
-  const tagsBox = itemTagsPanel({ id, getItem: () => item });
+  const wide = window.matchMedia('(min-width: 900px)').matches;
+  // Tags: on a laptop every group is open, side by side; on a phone the groups fold and the list scrolls in its own box.
+  // onChange runs when the saved tags are known and after each Save, so the Publishing checklist stays right.
+  let actionsReady = false;   // the Publishing panel is built further down; tag changes repaint it once it exists
+  const tagsBox = itemTagsPanel({ id, getItem: () => item, wide, onChange: () => { if (actionsReady) paintActions(); } });
+  // Leaving the page with ticked tags that are not saved asks first (app.js reads _leaveGuard).
+  root._leaveGuard = {
+    ask: () => (tagsBox.hasPending?.() ? 'Some ticked tags are not saved yet. Leave without saving them?' : ''),
+    discard: () => tagsBox.discard?.(),
+  };
+  const beforeUnload = (e) => { if (tagsBox.hasPending?.()) { e.preventDefault(); e.returnValue = ''; } };
+  window.addEventListener('beforeunload', beforeUnload);
+  disposers.push(() => window.removeEventListener('beforeunload', beforeUnload));
   const sig = () => JSON.stringify([item.altKey, item.altDuration, item.altPending, !!item.scene, item.duration, item.youtubeId || null]);
   let shown = '';
   async function altChanged() {
@@ -1129,8 +1150,24 @@ async function existingView(first, nav) {
         h('button', { class: 'btn small', type: 'button', onclick: pickYoutube }, vid ? 'Change link' : 'Add YouTube link'),
         vid ? h('button', { class: 'btn small', type: 'button', onclick: () => runVersion(async () => { await unlinkYoutube(id); return ''; }) }, 'Remove link') : null));
   }
+  // What Publish and Update still need, as a short checklist. Hidden when everything is there.
+  function readiness() {
+    if (fromYt()) return null;
+    const miss = missingForPublish(item);
+    const tagN = tagsBox.savedCount?.();          // null while the tags are not known yet
+    const rows = [['audio', 'Audio version'], ['video', 'Video version'], ['thumbnail', 'Thumbnail']].map(([k, l]) => [l, !miss.includes(k)]);
+    rows.push(['At least one tag', tagN == null ? null : tagN > 0]);
+    if (rows.every(([, ok]) => ok !== false)) return null;
+    return h('div', { class: 'ready' },
+      h('p', { class: 'small' }, published() ? 'Needed before Update:' : 'Needed before Publish:'),
+      h('ul', { class: 'ready-list' }, rows.map(([l, ok]) => h('li', { class: ok ? 'ok' : ok === false ? 'no' : '' }, h('span', { 'aria-hidden': 'true' }, ok ? '✓' : ok === false ? '✗' : '…'), ' ', l))));
+  }
   function paintActions() {
     const go = async () => {
+      item = await db.items.get(id);
+      const missing = publishProblem(item);
+      if (missing) { toast(missing); screensBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+      if (tagsBox.hasPending?.() && !(await tagsBox.flush())) { tagsBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
       const tags = await itemTagIds(id);
       if (tags && !tags.length) { toast('Add at least one tag first. Tags are on this page.'); tagsBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
       requestPublish(id, item.title);
@@ -1152,6 +1189,7 @@ async function existingView(first, nav) {
       flag('Allow download', 'allowDownload'),
       lyricsFlag(),
       youtubeRow(),
+      readiness(),
       published() && item.needsRepublish ? h('p', { class: 'muted small' }, 'Something changed (thumbnail or a version). Update to show it on the public page.') : null,
       !busy && (item.mediaPending || item.thumbPending || item.altPending || item.bgPending) ? h('p', { class: 'muted small' }, 'Files are waiting to upload.') : null,
       busy ? null : h('div', { class: 'stack' }, buttons));
@@ -1166,17 +1204,19 @@ async function existingView(first, nav) {
   paintScreens();
   paintScene();
   paintActions();
+  actionsReady = true;
   setThumb();
   const toolbar = h('div', { class: 'toolbar' }, h('button', { class: 'btn small', type: 'button', onclick: () => nav.back() }, '← Posts'),
     h('button', { class: 'btn small primary', type: 'button', onclick: openEdit }, 'Edit'));
-  if (window.matchMedia('(min-width: 900px)').matches) {
-    // Laptop: two columns, 2 to 1. What listeners get (the audio and video screens, then what is said about it) on the
-    // left; what you do with it (publishing, screen settings, delete) on the right. Phones keep the single column below.
+  if (wide) {
+    // Laptop: two columns, 2 to 1. The audio and video screens, the description and the tags (groups side by side) on the
+    // left; publishing, the comments (scrolling in their own box), screen settings and delete on the right.
+    // Phones keep the single column below.
     root.classList.add('item-wide');
     put(root, toolbar,
       h('div', { class: 'ip-grid' },
-        h('div', { class: 'ip-main' }, titleBox, status, screensBox, descBox, published() ? statRow : null, commentsBox),
-        h('div', { class: 'ip-side' }, progressSlot, tagsBox, actions, sceneBox, danger)));
+        h('div', { class: 'ip-main' }, titleBox, status, screensBox, descBox, published() ? statRow : null, tagsBox),
+        h('div', { class: 'ip-side' }, progressSlot, actions, commentsBox, sceneBox, danger)));
   } else {
     put(root,
       toolbar,
@@ -1211,14 +1251,15 @@ async function existingView(first, nav) {
     if (!list.length) return;
     const run = (label, fn, cls = '') => h('button', { class: 'btn small ' + cls, type: 'button', onclick: async () => { const { error } = await fn(); if (error) toast(error.message); else loadNumbers(); } }, label);
     put(commentsBox,
-      h('h3', {}, 'Comments'),
-      h('ul', { class: 'list' }, list.map((x) => h('li', { class: 'item col' },
+      h('h3', {}, `Comments (${list.length})`),
+      // the list scrolls inside this box, so many comments never make the page longer
+      h('div', { class: 'cm-scroll' }, h('ul', { class: 'list' }, list.map((x) => h('li', { class: 'item col' },
         h('div', {}, h('strong', {}, x.nickname), h('span', { class: 'sub' }, ` ${fmtDate(x.created_at)}${x.hidden ? ', hidden' : ''}`)),
         h('div', {}, x.body),
         h('div', { class: 'seg' },
           run(x.hidden ? 'Show' : 'Hide', () => sb.from('comments').update({ hidden: !x.hidden }).eq('id', x.id)),
           run('Delete', () => sb.from('comments').delete().eq('id', x.id), 'danger'),
-          run('Block viewer', () => sb.from('viewer_profiles').upsert({ user_id: x.user_id, nickname: x.nickname, blocked: true }), 'danger'))))));
+          run('Block viewer', () => sb.from('viewer_profiles').upsert({ user_id: x.user_id, nickname: x.nickname, blocked: true }), 'danger')))))));
   }
   return root;
 }

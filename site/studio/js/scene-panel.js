@@ -95,17 +95,6 @@ export function scenePanel(ctx) {
     } catch (e) { toast(e.message || String(e)); useThumb.disabled = false; }
   };
 
-  // ---------- use a frame as the thumbnail
-  const useFrame = h('button', { class: 'btn small', type: 'button' }, 'Use this moment as the thumbnail');
-  useFrame.onclick = async () => {
-    const out = document.createElement('canvas');
-    out.width = 1280; out.height = 720;
-    drawScene(out.getContext('2d'), 1280, 720, { t: Number(at.value), bars: new Array(32).fill(0.1), title: item.title, bg: bgImg, mark: markImg });
-    const blob = await new Promise((r) => out.toBlob(r, 'image/jpeg', 0.88));
-    await update({ thumbBlob: blob, thumbPending: 1, thumbKind: 'scene' }, true);
-    toast('Thumbnail updated.');
-  };
-
   const off = h('button', { class: 'btn small danger', type: 'button', onclick: async () => {
     if (!confirm('Go back to the still thumbnail with simple bars?')) return;
     await update({ scene: null }, true);
@@ -113,7 +102,7 @@ export function scenePanel(ctx) {
 
   box.append(h('h3', {}, 'Screen settings'), cv,
     h('div', { class: 'row' }, at, atLabel),
-    h('div', { class: 'stack' }, pickBg, useThumb, dropBg, useFrame),
+    h('div', { class: 'stack' }, pickBg, useThumb, dropBg),
     h('div', { class: 'stack' }, off));
   return box;
 }

@@ -1,11 +1,11 @@
-// Choosing a thumbnail, wherever something is published: a new item, a saved item, a recap clip, a baked poem.
-// Every thumbnail is a 16:9 card. Three ways to make one:
-//   - Title card: the title on a dark card. "Redraw" gives it a new look each time.
+// Choosing a thumbnail, wherever something is published. Every thumbnail is a 16:9 card. Three ways to get one:
+//   - Video frame: pick any moment of the item's video version (the first choice whenever there is a video).
 //   - Image: your own picture. Drag to move it; pinch (or scroll, or the + and - buttons) to zoom. Cropped to 16:9.
 //     With guides on (the home page hero), dashed boxes show what laptops and phones will really see of the picture.
-//   - Video frame: pick any moment of the video (only when the item is a video).
+//   - YouTube: the picture of the linked YouTube video (only when the item has a YouTube link).
+// Nothing is drawn by itself: there are no title cards.
 import { h, openModal, toast, fmtDur } from './ui.js';
-import { thumbFromTitle, thumbFromBitmap, thumbFromVideo, drawCover, TITLE_LOOKS } from './thumbs.js';
+import { thumbFromBitmap, thumbFromVideo, thumbFromYouTube, drawCover } from './thumbs.js';
 
 const chooseImage = () => new Promise((resolve) => {
   const input = h('input', { type: 'file', accept: 'image/*' });
@@ -14,13 +14,13 @@ const chooseImage = () => new Promise((resolve) => {
   input.click();
 });
 
-// Opens the picker. Resolves with { blob, kind: 'title' | 'image' | 'video', look } or null if it was cancelled.
-// current: the thumbnail now in use (a Blob), shown first. video: the video Blob, if the item is a video.
-export function pickThumbnail({ title = 'Untitled', video = null, current = null, look = 0, imageOnly = false, heading = 'Thumbnail', guides = false } = {}) {
+// Opens the picker. Resolves with { blob, kind: 'video' | 'image' | 'youtube' } or null if it was cancelled.
+// current: the thumbnail now in use (a Blob), shown first. video: the video version (a Blob), when there is one.
+// youtubeId: the linked YouTube video, when there is one.
+export function pickThumbnail({ video = null, youtubeId = null, current = null, imageOnly = false, heading = 'Thumbnail', guides = false } = {}) {
   return new Promise((resolve) => {
-    let mode = 'title';
-    const results = { title: null, image: null, video: null };   // what "Use" returns, per way of making the thumbnail
-    let look_ = look;
+    let mode = 'image';
+    const results = { image: null, video: null, youtube: null };   // what "Use" returns, per way of getting the thumbnail
     let bmp = null; let zoom = 1; let ox = 0; let oy = 0;
     let busy = 0;
 
@@ -41,11 +41,15 @@ export function pickThumbnail({ title = 'Untitled', video = null, current = null
       try { await fn(my); } catch (e) { toast(e.message || String(e)); }
     };
 
-    /* title card */
-    const redraw = h('button', { class: 'btn', type: 'button' }, 'Redraw');
-    const makeTitle = () => work(async (my) => { const blob = await thumbFromTitle(title || 'Untitled', 'Fabris Poet', look_); if (my === busy) setResult({ blob, kind: 'title', look: look_ }); });
-    redraw.onclick = () => { look_ = (look_ + 1) % TITLE_LOOKS.length; makeTitle(); };
-    const titlePane = h('div', { class: 'tp-pane' }, redraw, h('span', { class: 'muted small' }, 'Tap Redraw for a new look.'));
+    /* the picture of the linked YouTube video */
+    const ytBtn = h('button', { class: 'btn', type: 'button' }, 'Get it again');
+    const makeYt = () => work(async (my) => {
+      ytBtn.disabled = true;
+      try { const blob = await thumbFromYouTube(youtubeId); if (my === busy) setResult({ blob, kind: 'youtube' }); }
+      finally { ytBtn.disabled = false; }
+    });
+    ytBtn.onclick = makeYt;
+    const ytPane = h('div', { class: 'tp-pane' }, ytBtn, h('span', { class: 'muted small' }, `The picture of youtu.be/${youtubeId || ''}.`));
 
     /* your own image: drag to move, pinch / scroll / + - to zoom */
     const CW = 640; const CH = 360; const MAX_ZOOM = 4;
@@ -59,7 +63,7 @@ export function pickThumbnail({ title = 'Untitled', video = null, current = null
       ctx.fillStyle = '#14121a'; ctx.fillRect(0, 0, CW, CH);
       drawCover(ctx, bmp, bmp.width, bmp.height, CW, CH, zoom, ox, oy);
     };
-    const commitImg = () => work(async (my) => { const blob = await thumbFromBitmap(bmp, { zoom, ox, oy }); if (my === busy) { results.image = { blob, kind: 'image', look: look_ }; if (mode === 'image') useBtn.disabled = false; } });
+    const commitImg = () => work(async (my) => { const blob = await thumbFromBitmap(bmp, { zoom, ox, oy }); if (my === busy) { results.image = { blob, kind: 'image' }; if (mode === 'image') useBtn.disabled = false; } });
     // The picture sits at an offset (in canvas pixels, from the centre); ox and oy are that offset as a share of the spare room.
     const geom = (z) => {
       const base = Math.max(CW / bmp.width, CH / bmp.height) * Math.max(1, z);
@@ -160,11 +164,12 @@ export function pickThumbnail({ title = 'Untitled', video = null, current = null
       probe.src = u;
     }
     at.oninput = () => { atText.textContent = fmtDur(Number(at.value)); };
-    at.onchange = () => work(async (my) => { const blob = await thumbFromVideo(video, Number(at.value)); if (my === busy) setResult({ blob, kind: 'video', look: look_ }); });
+    at.onchange = () => work(async (my) => { const blob = await thumbFromVideo(video, Number(at.value)); if (my === busy) setResult({ blob, kind: 'video' }); });
     const videoPane = h('div', { class: 'tp-pane' }, h('div', { class: 'grow' }, at), atText);
 
     /* modes */
-    const tabs = imageOnly ? [['image', 'Image', imagePane]] : [['title', 'Title card', titlePane], ['image', 'Image', imagePane], ...(video ? [['video', 'Video frame', videoPane]] : [])];
+    const tabs = imageOnly ? [['image', 'Image', imagePane]]
+      : [...(video ? [['video', 'Video frame', videoPane]] : []), ['image', 'Upload image', imagePane], ...(youtubeId ? [['youtube', 'YouTube picture', ytPane]] : [])];
     const tabBtns = tabs.map(([k, l]) => h('button', { class: 'tab' + (k === mode ? ' on' : ''), type: 'button', onclick: () => setMode(k) }, l));
     const panes = h('div', {});
     function setMode(k) {
@@ -175,8 +180,8 @@ export function pickThumbnail({ title = 'Untitled', video = null, current = null
       const showEmpty = k === 'image' && !bmp;
       canvas.hidden = !showCanvas; img.hidden = showCanvas || showEmpty; empty.hidden = !showEmpty; guideBox.hidden = !(guides && showCanvas);
       useBtn.disabled = !results[k];
-      if (k === 'title') { if (results.title) show(results.title.blob); else if (current) show(current); else makeTitle(); }
-      if (k === 'video') { const r = results.video; if (r) show(r.blob); else if (current) show(current); }
+      if (k === 'youtube') { if (results.youtube) show(results.youtube.blob); else makeYt(); }
+      if (k === 'video') { const r = results.video; if (r) show(r.blob); else if (current) show(current); else at.onchange(); }
       if (k === 'image' && bmp) drawImg();
     }
 
@@ -188,30 +193,7 @@ export function pickThumbnail({ title = 'Untitled', video = null, current = null
     m.box.addEventListener('modal-close', () => { if (!done) { done = true; resolve(null); } });
     cancel.onclick = () => finish(null);
     useBtn.onclick = () => finish(results[mode]);
-    setMode(imageOnly ? 'image' : 'title');
+    setMode(tabs[0][0]);
     if (current) { /* the current picture shows until something is changed */ }
   });
-}
-
-// A small thumbnail field for the publish forms: a preview, a Thumbnail button and Reset.
-// get() always returns a thumbnail: the one picked, or a title card drawn from the title as it is at that moment.
-export function thumbField({ getTitle, video = null }) {
-  let chosen = null;
-  const img = h('img', { class: 'tp-mini', alt: 'Thumbnail' });
-  const btn = h('button', { class: 'btn small', type: 'button' }, 'Thumbnail');
-  const reset = h('button', { class: 'lnk', type: 'button', hidden: true }, 'Reset');
-  const show = (blob) => { const u = URL.createObjectURL(blob); img.onload = () => URL.revokeObjectURL(u); img.src = u; };
-  let drawn = 0;
-  const auto = async () => { if (chosen) return; const my = ++drawn; try { const b = await thumbFromTitle(getTitle() || 'Untitled'); if (my === drawn && !chosen) show(b); } catch { /* the preview stays empty */ } };
-  btn.onclick = async () => {
-    const r = await pickThumbnail({ title: getTitle(), video, current: chosen?.blob, look: chosen?.look || 0 });
-    if (r) { chosen = r; show(r.blob); reset.hidden = false; }
-  };
-  reset.onclick = () => { chosen = null; reset.hidden = true; auto(); };
-  auto();
-  return {
-    el: h('div', { class: 'row tp-field' }, img, btn, reset),
-    refresh: auto,
-    async get() { return chosen || { blob: await thumbFromTitle(getTitle() || 'Untitled'), kind: 'title', look: 0 }; },
-  };
 }

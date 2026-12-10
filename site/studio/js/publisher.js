@@ -24,6 +24,31 @@ export const jobFor = (id) => jobs.get(id) || null;
 export const isBusy = (id) => { const j = jobs.get(id); return !!j && ACTIVE.includes(j.state); };
 export function onPublishJobs(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
+// What every Publish and every Update needs, so listeners can choose to listen or to watch:
+// an audio version, a video version, a thumbnail and at least one tag (the tags are checked separately, they live online).
+// The item's own file is one version; altKey is the other (an audio item's MP4, a video item's audio).
+// A linked YouTube video does not count as the video: it does not play in the app.
+// Live shows, and posts that only play from YouTube (no file of their own), are left out.
+const ytOnlyRow = (r) => !!r.youtubeId && !r.mediaKey && !r.publicMediaKey;
+export function missingForPublish(row) {
+  if (!row || row.kind === 'live' || ytOnlyRow(row)) return [];
+  const audio = row.kind === 'audio' || (row.kind === 'video' && !!row.altKey);
+  const video = row.kind === 'video' || (row.kind === 'audio' && !!row.altKey);
+  const out = [];
+  if (!audio) out.push('audio');
+  if (!video) out.push('video');
+  if (!row.thumbKey) out.push('thumbnail');
+  return out;
+}
+const NAMES = { audio: 'an audio version', video: 'a video version', thumbnail: 'a thumbnail' };
+// The missing things as one sentence, or '' when nothing is missing.
+export function publishProblem(row) {
+  const m = missingForPublish(row).map((k) => NAMES[k]);
+  if (!m.length) return '';
+  const list = m.length === 1 ? m[0] : `${m.slice(0, -1).join(', ')} and ${m[m.length - 1]}`;
+  return `Add ${list} first. Every item needs an audio, a video, a thumbnail and a tag before it is published or updated.`;
+}
+
 /* ---------- the progress bar shown on every screen ---------- */
 const CSS = `
 #pubbar{display:none;position:fixed;left:0;right:0;top:var(--pubtop,3.4rem);z-index:4;padding:.45rem 1rem .55rem;background:var(--surface);border-bottom:1px solid var(--line)}
@@ -109,6 +134,9 @@ async function attempt(job) {
   if (row.status !== 'published' && row.kind !== 'live' && row.duration > 720.5) {
     throw permanent(new Error('Items can be at most 12 minutes. Cut it into parts (a long live is published from its recap in parts).'));
   }
+  // Audio, video and thumbnail, checked before anything uploads (tags are checked after the upload, below).
+  const missing = publishProblem(row);
+  if (missing) throw permanent(new Error(missing));
 
   // How many bytes still have to go up, so the upload can be shown as a percentage.
   const pend = [];
