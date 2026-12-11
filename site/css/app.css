@@ -42,7 +42,9 @@
 @media (prefers-reduced-motion: reduce) { .rv, .rv.in { opacity: 1; transform: none; transition: none; } }
 
 /* ---------- changing pages ---------- */
-#topbar { view-transition-name: topbar; }
+/* The header keeps still during a page change (view-transition-name), which makes it its own layer. z-index 30 puts that layer
+   (and the account menu inside it) above the cards, and still under the comment sheet (40), dialogs (60) and the floating player (35). */
+#topbar { position: relative; z-index: 30; view-transition-name: topbar; }
 #fp-pip { view-transition-name: fp-pip; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
 ::view-transition-group(topbar), ::view-transition-group(fp-pip) { animation-duration: 0s; }
