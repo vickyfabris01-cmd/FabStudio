@@ -7,41 +7,35 @@
   <link rel="icon" type="image/png" href="/img/fabris-poet-favicon.png">
   <link rel="apple-touch-icon" href="/img/fabris-poet-apple-touch.png">
   <link rel="manifest" href="/manifest.webmanifest">
+  <!--OG-->
   <title>Fabris Poet</title>
   <meta name="description" content="Poems, read aloud.">
   <meta property="og:title" content="Fabris Poet">
   <meta property="og:description" content="Poems, read aloud.">
+  <!--/OG-->
   <link rel="stylesheet" href="/css/public.css">
   <link rel="stylesheet" href="/css/redesign.css">
+  <link rel="stylesheet" href="/css/app.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
-  <header class="top">
+  <!-- The whole public site is this one page: js/app.js puts the right page into #outlet and swaps it without reloading. -->
+  <header class="top" id="topbar">
     <a class="brand" href="/"><img class="brand-mark" src="/img/fabris-poet-mark.png" alt="" width="34" height="34"><span>Fabris Poet</span></a>
     <div class="top-actions">
-      <a class="iconbtn" href="/search/" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5 -3.5"/></svg></a>
-      
+      <a class="iconbtn" id="tb-search" href="/search/" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5 -3.5"/></svg></a>
+      <a class="back" id="tb-back" href="/" hidden>Back</a>
       <button id="account" class="chip" type="button">Sign in</button>
     </div>
   </header>
-  <main class="wrap wide">
-    <section id="hero" class="hero-card">
-      <div class="hero-in">
-        <div class="hero-brand"><img class="hero-mark" src="/img/fabris-poet-mark.png" alt="" width="44" height="44"><span class="tagline">Words · Music · Soul</span></div>
-        <h1>Join Fabris for electrifying Luo poems.</h1>
-        <p>Listen, react, and watch live performances.</p>
-      </div>
-    </section>
-    <a id="livestrip" class="livestrip" href="/live/" hidden></a>
-    <nav id="chips" class="chips" aria-label="Filter the poems" hidden></nav>
-    <div id="grid" class="pgrid"><p class="empty">Loading…</p></div>
-  </main>
-  <footer class="foot"><span>FabisPot</span><a href="/policies/">Rights and policies</a></footer>
-  <script type="module" src="/js/footer-follow.js"></script>
+  <div id="outlet"></div>
+  <script src="/js/skeletons.js"></script>
+  <script>window.fpSk.boot(document.getElementById('outlet'));</script>
+  <footer class="foot" id="appfoot" hidden><span>FabisPot</span><nav class="foot-links" aria-label="More"><a href="/about/">About</a><a href="/policies/">Rights and policies</a></nav></footer>
   <noscript><p class="wrap">Fabris Poet needs JavaScript to play poems.</p></noscript>
   <script src="/shared/vendor/supabase.js"></script>
-  <script type="module" src="/js/home.js"></script>
+  <script type="module" src="/js/footer-follow.js"></script>
   <script type="module" src="/js/footer-invite.js"></script>
-  <script type="module" src="/js/shell.js"></script>
+  <script type="module" src="/js/app.js"></script>
 </body>
 </html>

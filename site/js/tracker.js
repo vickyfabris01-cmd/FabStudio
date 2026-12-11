@@ -11,7 +11,7 @@ const PLAY_AFTER = 5;      // seconds of real playback before a play is counted
 const SAVE_EVERY = 15000;  // ms
 const SHARE = 0.6;         // share of the item that must really be listened to for "finished"
 
-export function createTracker({ item, isMember, getSession }) {
+export function createTracker({ item, isMember, getSession, signal }) {
   let media = null;
   let mode = 'listen';
   let lastT = 0;
@@ -96,8 +96,9 @@ export function createTracker({ item, isMember, getSession }) {
   }
 
   const leave = () => save({ leaving: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
-  window.addEventListener('pagehide', leave);
+  // signal (from the page) removes these two when the poem page is left for good
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); }, signal ? { signal } : undefined);
+  window.addEventListener('pagehide', leave, signal ? { signal } : undefined);
 
   return { attach, detach, flush: () => save(), markAuto: () => { autoNext = true; } };
 }

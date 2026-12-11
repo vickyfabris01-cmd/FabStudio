@@ -33,7 +33,7 @@ export const displayName = () => {
 };
 
 /* ---------- start-up ---------- */
-// Runs once. When the pages change without a reload (js/shell.js), later pages get the same answer instead of a second set of listeners.
+// Runs once. When the pages change without a reload (js/app.js), later pages get the same answer instead of a second set of listeners.
 let initOnce = null;
 export function initAuth() { return (initOnce ||= startAuth()); }
 async function startAuth() {

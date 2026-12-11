@@ -56,7 +56,7 @@ docs/CONNECTIONS.md  START HERE for every connection step
 
 ## Design notes and small changes from the plan
 - **Public files are streamed by your Worker** (`/public/...`) from the public bucket, instead of `r2.dev` or a custom domain. You need no domain, and private files can never be reached by that route.
-- **Share links use a Pages Function** (`/p/<id>`), not the Worker, so it deploys with the site and needs no extra settings. Inside the site, poems open at `/poem/?id=<id>`.
+- **Share links use a Pages Function** (`/p/<id>`), not the Worker, so it deploys with the site and needs no extra settings. Inside the site, poems open at `/p/<id>`; the old `/poem/?id=<id>` still works and is redirected to it.
 - **Guests are merged by the Worker**, not by linking identities. The email route converts the guest in place (same account). Google and "sign in to an existing account" move the guest's data across. This needs the service key as a Worker secret.
 - **The public site has its own sign-in session**, separate from your owner session in FabStudio.
 - **Publishing copies the file** from the private bucket to the public one, and unpublishing removes the public copy.

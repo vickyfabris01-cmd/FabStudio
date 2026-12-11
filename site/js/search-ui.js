@@ -9,7 +9,8 @@ import { buildIndex, search, bucketOf, norm } from './search.js';
 // inline: true (the search page) shows the history as a list under the box whenever the box is empty, and focuses the box.
 // Without it, the history drops down when the box is focused. items: all published items. scoreOf(id): 0..1. showFeed(): draws the ranked grid again. makeCard(item, rank, surface, why).
 // fallback(): a few ranked items to offer when nothing matches.
-export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fallback, inline = false }) {
+// signal (optional): aborts the page-wide listeners. Returns { commit } so the page can save the last query when it is left.
+export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fallback, inline = false, signal }) {
   const input = h('input', { type: 'search', class: 'sq', placeholder: 'Search a title or tags, e.g. calm night Luo', autocomplete: 'off', autocapitalize: 'none', enterkeyhint: 'search', 'aria-label': 'Search' });
   const clear = h('button', { class: 'sclear', type: 'button', hidden: true, 'aria-label': 'Clear search' }, '\u00d7');
   const hist = h('div', { class: 'shist' + (inline ? ' inline' : ''), hidden: true });
@@ -109,7 +110,9 @@ export function mountSearch({ box, grid, items, scoreOf, showFeed, makeCard, fal
     const a = e.target.closest && e.target.closest('a[data-item]');
     if (a && last) commit(a.dataset.item);
   }, true);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) commit(); });
-  window.addEventListener('pagehide', () => commit());
+  const opt = signal ? { signal } : undefined;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) commit(); }, opt);
+  window.addEventListener('pagehide', () => commit(), opt);
   if (inline) { showHistory(); input.focus(); }
+  return { commit: () => { clearTimeout(hideTimer); commit(); } };
 }

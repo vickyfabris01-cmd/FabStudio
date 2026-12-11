@@ -1,0 +1,58 @@
+/* The public app: the shell, wireframes (skeletons), scroll reveal, page changes, and the About page.
+   Loaded after public.css and redesign.css. */
+
+/* ---------- shell ---------- */
+.top [hidden], .top-actions [hidden] { display: none !important; }
+.foot[hidden] { display: none; }
+.foot-links { order: 5; flex: 0 0 100%; display: flex; justify-content: center; gap: 1.4rem; flex-wrap: wrap; }
+.foot-links a { color: var(--muted); }
+.foot-links a:hover, .foot-links a:focus-visible { color: var(--accent); }
+#outlet { min-height: 60vh; }
+
+/* ---------- wireframes ---------- */
+.sk { position: relative; overflow: hidden; background: var(--soft, var(--surface)); border-radius: 8px; }
+.sk::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(127, 127, 127, .14), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 9%, transparent), transparent);
+  animation: sk-shimmer 1.5s ease-in-out infinite; }
+@keyframes sk-shimmer { to { transform: translateX(100%); } }
+.sk-line { height: .9rem; border-radius: 6px; margin-bottom: .45rem; max-width: 100%; }
+.sk-pill { height: 38px; border-radius: 999px; flex: none; }
+.sk-chips { overflow: hidden; }
+.sk-av { flex: none; width: 36px; height: 36px; border-radius: 50%; }
+.skc { display: block; min-width: 0; }
+.skc .pc-thumb.sk { border-radius: 14px; }
+.sk-grid { margin-top: 1rem; }
+.sk-player { width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; }
+@media (max-width: 819px) { .sk-player { border-radius: 0; } }
+.sk-poem .itembar .sk-pill { height: 40px; }
+.sk-poem .crow { border-radius: 14px; }
+.sk-field { height: 52px; border-radius: 14px; margin: .2rem 0 1rem; }
+.sk-profile { display: grid; justify-items: center; gap: .3rem; padding-top: 1rem; }
+.sk-avatar { width: 96px; height: 96px; border-radius: 50%; margin-bottom: .6rem; }
+.sk-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; width: 100%; }
+.sk-thumb { aspect-ratio: 16 / 9; border-radius: 10px; }
+.sk-profile .sk-line { margin-left: auto; margin-right: auto; }
+.sk-text { padding-top: .6rem; }
+@media (prefers-reduced-motion: reduce) { .sk::after { animation: none; display: none; } }
+
+/* ---------- scroll reveal ---------- */
+.rv { opacity: 0; transform: translateY(16px); }
+.rv.in { opacity: 1; transform: none; transition: opacity .55s ease, transform .55s cubic-bezier(.2, .7, .2, 1); transition-delay: calc(var(--rv, 0) * 55ms); }
+@media (prefers-reduced-motion: reduce) { .rv, .rv.in { opacity: 1; transform: none; transition: none; } }
+
+/* ---------- changing pages ---------- */
+#topbar { view-transition-name: topbar; }
+#fp-pip { view-transition-name: fp-pip; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
+::view-transition-group(topbar), ::view-transition-group(fp-pip) { animation-duration: 0s; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+
+/* ---------- About ---------- */
+.about .hero-card { margin-top: 0; }
+.about-body { max-width: 640px; margin: 1.5rem auto 0; }
+.about-body p { color: var(--muted); line-height: 1.65; }
+.about-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.about-actions .hero-live[hidden], .about-actions .hero-invite[hidden] { display: none; }
+.about-actions .hero-invite { margin-top: 0; display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: 1px solid rgba(255,255,255,.4); border-radius: 12px; color: #fff; }
+@media (max-width: 619px) { .about-body { padding: 0 1rem; } }

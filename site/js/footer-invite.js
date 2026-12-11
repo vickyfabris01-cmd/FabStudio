@@ -41,6 +41,12 @@ if (foot) {
   paintInstall();
   foot.prepend(install);
   foot.prepend(box);
+  // the app (js/app.js) changes pages without a reload: the two links keep pointing back to the page the viewer is on
+  document.addEventListener('fp:route', (e) => {
+    const next = encodeURIComponent(e.detail.path);
+    box.querySelector('.btn-go').setAttribute('href', `/auth/signup/?next=${next}`);
+    box.querySelector('.foot-signin').setAttribute('href', `/auth/?next=${next}`);
+  });
   const paint = (session) => { box.hidden = !!(session && !session.user.is_anonymous); };
   sbp.auth.getSession().then(({ data }) => paint(data.session), () => paint(null));
   sbp.auth.onAuthStateChange((_event, session) => paint(session));

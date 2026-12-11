@@ -121,7 +121,7 @@ The function needs no settings of its own. It reads the Supabase and Worker addr
 - `npx wrangler pages dev site` (run from the **project root**, not from `worker`) serves the site at `http://localhost:8788`
   and runs the share-link function.
 - VS Code Live Server (root set to `/site` by `.vscode/settings.json`) works for pages, but does **not** run `/p/<id>` links.
-  Use `/poem/?id=<id>` there.
+  Use `/poem/?id=<id>` there (the app redirects it to `/p/<id>`).
 - While testing locally, set `API_BASE` in `config.js` to `http://localhost:8787` (run `npx wrangler dev` in `worker`)
   or keep using your deployed Worker, which already allows your local address through `ALLOWED_ORIGINS`.
 

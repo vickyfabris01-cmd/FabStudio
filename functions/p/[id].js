@@ -1,6 +1,7 @@
 // Share links: https://YOUR-SITE/p/<poem id>
-// Serves the poem page with a title, description and picture filled in, so links look right in WhatsApp,
-// Facebook, X and search results. The page then loads the poem itself as usual.
+// Serves the app (site/index.html) with a title, description and picture filled in for this poem, so links look right
+// in WhatsApp, Facebook, X and search results. The app then reads /p/<id> and opens the poem itself, as usual.
+// The default tags in index.html sit between <!--OG--> and <!--/OG-->; they are swapped for the poem's.
 import { CONFIG } from '../../site/shared/config.js';
 
 const UUID = /^[0-9a-f-]{36}$/;
@@ -8,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 export async function onRequestGet({ request, params, env }) {
   const url = new URL(request.url);
-  const shell = await env.ASSETS.fetch(new URL('/poem/', url));
+  const shell = await env.ASSETS.fetch(new URL('/', url));
   let html = await shell.text();
 
   let item = null;
@@ -40,7 +41,9 @@ export async function onRequestGet({ request, params, env }) {
     `<link rel="canonical" href="${esc(page)}">`,
   ].filter(Boolean).join('\n  ');
 
-  html = html.replace('<title>Fabris Poet</title>', '').replace('<!--OG-->', tags);
+  html = html.includes('<!--/OG-->')
+    ? html.replace(/<!--OG-->[\s\S]*?<!--\/OG-->/, tags)
+    : html.replace('<title>Fabris Poet</title>', '').replace('<!--OG-->', tags);
   return new Response(html, {
     status: 200,
     headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60' },

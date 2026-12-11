@@ -44,7 +44,7 @@ export function card(it, rank, surface = 'feed', why = null, progress = null) {
   const age = it.published_at ? fmtAgo(it.published_at) : '';
   const meta = `${views} view${views === 1 ? '' : 's'}${age ? ' \u00b7 ' + age : ''}`;
   // A YouTube-style card: the picture (16:9) with its kinds and length, then the mark, the title and "N views . age".
-  return h('a', { class: 'pcard ' + (video ? 'is-video' : 'is-audio'), href: `/poem/?id=${it.id}`, 'data-item': it.id, 'data-rank': String(rank), onclick: () => rememberTap(surface, it.id), 'aria-label': `${title}. ${kinds.map((k) => k[0]).join(', ')}${len ? ', ' + len : ''}. ${meta}` },
+  return h('a', { class: 'pcard ' + (video ? 'is-video' : 'is-audio'), href: `/p/${it.id}`, 'data-item': it.id, 'data-rank': String(rank), onclick: () => rememberTap(surface, it.id), 'aria-label': `${title}. ${kinds.map((k) => k[0]).join(', ')}${len ? ', ' + len : ''}. ${meta}` },
     h('div', { class: 'pc-thumb' },
       thumb ? h('img', { class: 'pc-img', src: thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'pc-img ph' }),
       video ? h('span', { class: 'pc-play', 'aria-hidden': 'true' }, ic(ICONS.play, true)) : null,

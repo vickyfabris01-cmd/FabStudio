@@ -50,7 +50,7 @@
   apply();
   if (device && device.addEventListener) device.addEventListener('change', apply);
   window.addEventListener('storage', function (e) { if (e.key === KEY) { choice = ORDER.indexOf(e.newValue) > -1 ? e.newValue : 'auto'; apply(); } });
-  // The footer's theme control (home and policies). Called on load, and again by js/shell.js after a page change.
+  // The footer's theme control (home and policies). Called once on load: the footer is part of the app shell and stays across page changes (js/app.js).
   function mountFooter() {
     var foot = document.querySelector('footer.foot');
     if (!foot || foot.querySelector('.foot-theme')) return;

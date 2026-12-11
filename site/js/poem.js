@@ -1,7 +1,7 @@
 // One poem: sliding title, player, time and views, description, Like, comments.
 // (Love was removed from posts. Old Love data stays in the database, hidden; Love on a live is a different thing.)
 import { h, fmtDur, fmtAgo, fmtWhen, toast } from '../shared/dom.js';
-import { initAuth, mountAccountChip, getSession, onAuth, requireAuth, isMember, displayName } from './auth-ui.js';
+import { initAuth, getSession, requireAuth, isMember, displayName } from './auth-ui.js';
 import * as data from './data.js';
 import { maybeInvite } from './invite.js';
 import { downloadName, extOf } from '../shared/dl-name.js';
@@ -29,7 +29,7 @@ const ICON = {
   pause: svg('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', 'solid'),
 };
 const icon = (name) => { const s = h('span', { class: 'ico' }); s.innerHTML = ICON[name]; return s; };
-const getId = () => new URLSearchParams(location.search).get('id') || (location.pathname.match(/^\/p\/([0-9a-f-]{36})/) || [])[1] || '';
+let P = null;   // the page context (see js/app.js) of the poem on screen; helpers outside mount() attach their listeners through it
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 const debounce = (fn, ms) => { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; };
@@ -49,7 +49,7 @@ function slideTitle(box, text) {
     }
   };
   run();
-  window.addEventListener('resize', debounce(run, 200));
+  P.on(window, 'resize', debounce(run, 200));
 }
 
 /* ---------- the description: one line with "more...", opens to the whole text ---------- */
@@ -137,7 +137,7 @@ function audioStage({ src, thumb, duration, title = '', scene = null, bgUrl = ''
     } catch { fake = true; ctx = null; analyser = null; window.removeEventListener('pointerup', setupAnalyser); }
     finally { setting = false; }
   };
-  window.addEventListener('pointerup', setupAnalyser, { passive: true });
+  P.on(window, 'pointerup', setupAnalyser, { passive: true });
   const rest = () => bars.forEach((b) => { b.style.transform = 'scaleY(.08)'; });
   rest();
 
@@ -204,26 +204,29 @@ function audioStage({ src, thumb, duration, title = '', scene = null, bgUrl = ''
   return { el, audio };
 }
 
-async function main() {
-  mountAccountChip(document.getElementById('account'));
-  const root = document.getElementById('poem');
+// page: what js/app.js gives every page (page.view is this poem's <main>, already showing the wireframe).
+export async function mount(page) {
+  P = page;
+  const root = page.view;
   await initAuth();
-  const id = getId();
+  if (!page.alive()) return;
+  const id = page.params.id;
   let item = null;
-  try { item = id ? await data.getItem(id) : null; } catch (e) { root.replaceChildren(h('p', { class: 'empty' }, 'Could not load this poem. ' + data.friendly(e))); return; }
+  try { item = id ? await data.getItem(id) : null; } catch (e) { if (page.alive()) root.replaceChildren(h('p', { class: 'empty' }, 'Could not load this poem. ' + data.friendly(e))); return; }
+  if (!page.alive()) return;
   if (!item) { root.replaceChildren(h('p', { class: 'empty' }, 'This poem is not available.'), h('p', {}, h('a', { href: '/' }, 'Back to all poems'))); return; }
   if (item.kind === 'live' && !item.public_media_key) { location.replace(`/live/?id=${id}`); return; }
-  document.title = `${item.title} | Fabris Poet`;
+  page.title(`${item.title} | Fabris Poet`);
 
   // A view belongs to a signed-in account. Visitors who are not signed in are not counted; the view is
   // counted as soon as they sign in (on this page or after coming back from the sign-in page).
   let counted = false;
   const countView = () => { const s = getSession(); if (counted || !s || s.user.is_anonymous) return; counted = true; data.recordView(id, s.user.id); };
   countView();
-  onAuth(countView);
+  page.onAuth(countView);
 
   // After a poem has been played to its end, people without an account are invited to create one (once every 3 days).
-  document.addEventListener('ended', (e) => { if (e.target instanceof HTMLMediaElement) setTimeout(maybeInvite, 900); }, true);
+  page.on(document, 'ended', (e) => { if (e.target instanceof HTMLMediaElement) setTimeout(maybeInvite, 900); }, true);
 
   /* media: an item has an audio file and (when made) a video file. Listeners choose Listen or Watch; their last
      choice is remembered, nothing switches by itself, and a switch carries on from the same second. */
@@ -258,9 +261,10 @@ async function main() {
       try { ms.setActionHandler('enterpictureinpicture', () => { const x = cur(); if (x && x.requestPictureInPicture) x.requestPictureInPicture().catch(() => {}); }); } catch { /* not supported */ }
     } catch { /* a browser without these controls */ }
   }
-  const tracker = createTracker({ item: { id, duration: item.duration }, isMember, getSession });
+  const tracker = createTracker({ item: { id, duration: item.duration }, isMember, getSession, signal: page.signal });
+  page.cleanup(() => { try { tracker.detach(); } catch { /* nothing to save */ } });
   const player = ytLinkOnly ? linkOnlyCard() : buildPlayer();
-  // What js/shell.js needs to keep this item playing while the viewer browses other pages (the mini player), and to end it cleanly.
+  // What js/app.js needs to keep this item playing while the viewer browses other pages (the mini player), and to end it cleanly.
   window.fpNow = { id, title: item.title, thumb, media: () => (player.media ? player.media() : null), leave: () => { try { tracker.flush(); } catch { /* nothing to save */ } } };
   function linkOnlyCard() {
     return { el: h('div', { class: 'player-wrap' }, thumb ? h('img', { class: 'cover', src: thumb, alt: '' }) : null), media: () => null, play: () => Promise.resolve() };
@@ -294,7 +298,7 @@ async function main() {
         if (relatedFirst) {
           const next = relatedFirst;
           const nt = data.mediaUrl(next.public_thumb_key);
-          row.append(h('a', { class: 'endcard', href: `/poem/?id=${next.id}`, onclick: () => rememberTap('end', next.id) },
+          row.append(h('a', { class: 'endcard', href: `/p/${next.id}`, onclick: () => rememberTap('end', next.id) },
             nt ? h('img', { src: nt, alt: '' }) : h('div', { class: 'ph' }),
             h('span', { class: 'txt' }, h('span', { class: 'lbl' }, 'Up next'), h('span', { class: 'nm' }, next.title || 'Untitled'))));
           const note = h('p', { class: 'endnote', 'aria-live': 'polite' });
@@ -308,7 +312,7 @@ async function main() {
             // Only when this page is the one being looked at (a page kept playing in the mini player does not pull the viewer away).
             if (!root.isConnected || root.closest('#fp-stash')) return;
             rememberTap('end', next.id);
-            if (window.fpNav) window.fpNav(`/poem/?id=${next.id}`); else location.href = `/poem/?id=${next.id}`;
+            if (window.fpNav) window.fpNav(`/p/${next.id}`); else location.href = `/p/${next.id}`;
           }, 1000);
         }
         slot.append(end);
@@ -403,7 +407,7 @@ async function main() {
     if (m.readyState >= 1) go(); else m.addEventListener('loadedmetadata', go, { once: true });
   }
   loadResume();
-  onAuth(loadResume);
+  page.onAuth(loadResume);
 
   // The optional YouTube link: a menu item (in the three-dot menu) that opens YouTube. It does not play inside the app.
   const ytLink = ytId ? h('a', { class: 'mi', role: 'menuitem', href: `https://youtu.be/${ytId}`, target: '_blank', rel: 'noopener', onclick: () => data.recordOutbound(id) }, icon('yt'), 'Watch on YouTube') : null;
@@ -516,6 +520,7 @@ async function main() {
     return n;
   };
   let timer = null;
+  page.cleanup(() => clearInterval(timer));
   const startRotation = () => {
     clearInterval(timer); timer = null;
     if (reduceMotion || rows.length < 2) return;
@@ -529,6 +534,7 @@ async function main() {
   const sheet = h('section', { class: 'csheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Comments', tabindex: '-1' }, h('div', { class: 'csheet-head' }, sheetTitle, sheetClose), panel);
   backdrop.hidden = true; sheet.hidden = true;
   const onSheetKey = (e) => { if (e.key === 'Escape') toggleComments(false); };
+  page.cleanup(() => document.removeEventListener('keydown', onSheetKey));
 
   function paintComments() {
     list.replaceChildren(...(rows.length ? rows.map((c) => commentEl(c, true)) : [h('p', { class: 'muted' }, 'No comments yet. Be the first.')]));
@@ -553,7 +559,7 @@ async function main() {
   /* more from Fabris: the suggested items as a feed of cards below the player (a column on the right on a laptop) */
   const moreGrid = h('div', { class: 'pgrid sidegrid' });
   const moreBox = h('section', { class: 'more sidefeed' }, h('h2', {}, 'More from Fabris'), moreGrid);
-  moreBox.hidden = true;
+  moreGrid.innerHTML = page.sk.cards(3);   // wireframe cards until the picks arrive
   let moreForMember = null;   // who the six were picked for: signing in on this page picks them again
   async function loadMore() {
     moreForMember = isMember();
@@ -564,11 +570,13 @@ async function main() {
       // An older pick can fall outside the list's limit, so it is fetched by itself.
       const picks = (await Promise.all((rows || []).map(async (r) => ({ played: r.played, it: by.get(r.item_id) || await data.getItem(r.item_id).catch(() => null) }))))
         .filter((x) => x.it);
-      if (!picks.length) return;
+      if (!page.alive()) return;
+      if (!picks.length) { moreBox.hidden = true; return; }
       relatedFirst = (picks.find((x) => !x.played) || picks[0]).it;
       moreGrid.replaceChildren(...picks.map((x, i) => card(x.it, i + 1, 'related')));
       moreBox.hidden = false;
-    } catch { /* the section simply stays hidden */ }
+      page.reveal.add(moreGrid.querySelectorAll('.pcard'));
+    } catch { moreBox.hidden = true; /* the section simply stays hidden */ }
   }
 
   /* page */
@@ -653,11 +661,10 @@ async function main() {
   paintComments();
   requestAnimationFrame(() => {
     slideTitle(titleBox, titleText);
-    if (description) { description.fit(); window.addEventListener('resize', debounce(description.fit, 200)); }
+    if (description) { description.fit(); page.on(window, 'resize', debounce(description.fit, 200)); }
   });
   loadComments();
   loadMore();
   loadMine();
-  onAuth(() => { loadMine(); loadComments(); if (isMember() !== moreForMember) loadMore(); });
+  page.onAuth(() => { loadMine(); loadComments(); if (isMember() !== moreForMember) loadMore(); });
 }
-main();

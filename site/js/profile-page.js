@@ -3,12 +3,52 @@
 //  - Name: edited in place. The Save button only appears once the name has changed.
 //  - History: the same cards as the home page History row, with a small x to remove one from the list.
 //  - Likes / Comments: a small switch over a box that shows the three newest rows and scrolls inside for older ones.
-import { initAuth, isMember, getSession, displayName, onAuth, onAvatar, updateDisplayName, deleteMyAccount, signInMethod,
+import { initAuth, isMember, getSession, displayName, onAvatar, updateDisplayName, deleteMyAccount, signInMethod,
   avatarNode, googleAvatar, hasCustomAvatar, setCustomAvatar, clearCustomAvatar } from './auth-ui.js';
 import { h, toast, fmtDur, fmtWhen } from '../shared/dom.js';
 import * as data from './data.js';
 
-const $ = (id) => document.getElementById(id);
+const PAGE_HTML = `
+    <h1 class="sr">Your profile</h1>
+    <section class="pf-head">
+      <button id="avbtn" class="pf-avbtn" type="button" aria-label="Change your photo" aria-haspopup="menu" aria-expanded="false">
+        <span id="avslot"></span>
+        <span class="pf-pen" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></span>
+      </button>
+      <input id="avfile" type="file" accept="image/*" hidden>
+      <form id="nameform" class="pf-nameform" novalidate>
+        <input id="name" type="text" maxlength="30" autocomplete="nickname" placeholder="Your name" aria-label="Your name">
+        <button id="save" class="pf-pill primary" type="submit" hidden>Save</button>
+      </form>
+      <p id="msg" class="error" role="alert"></p>
+      <p class="muted small" id="who"></p>
+    </section>
+
+    <section class="controw pf-sec" id="histcard" hidden>
+      <div class="pf-sechead"><h2>History</h2></div>
+      <div class="contlist" id="hist"></div>
+    </section>
+
+    <section class="pf-sec">
+      <div class="pf-sechead">
+        <div class="pf-seg" role="tablist" aria-label="Your likes and comments">
+          <button id="tab-likes" type="button" role="tab" aria-selected="true" aria-controls="box">Likes</button>
+          <button id="tab-comments" type="button" role="tab" aria-selected="false" aria-controls="box">Comments</button>
+        </div>
+        <span class="muted small" id="cnt"></span>
+      </div>
+      <div class="pf-box" id="box" role="tabpanel" aria-live="polite"></div>
+    </section>
+
+    <section class="pf-danger">
+      <h2>Delete account</h2>
+      <p class="muted small">This removes your account, your comments, reactions and views. It cannot be undone.</p>
+      <button id="del" class="pf-pill danger-btn" type="button">Delete account</button>
+    </section>
+`;
+
+let root = null;                                  // this page's <main>
+const $ = (id) => root.querySelector('#' + id);
 let savedName = '';
 
 function say(text, ok) {
@@ -111,7 +151,7 @@ async function loadHistory() {
       const pct = r.last_finished ? 100 : (r.item_duration ? Math.min(100, Math.round((r.last_position / r.item_duration) * 100)) : 0);
       const t = r.public_thumb_key ? data.mediaUrl(r.public_thumb_key) : '';
       const wrap = h('div', { class: 'pf-h' },
-        h('a', { class: 'contcard', href: `/poem/?id=${r.item_id}`, 'aria-label': `${r.last_finished ? 'Play again' : 'Continue'} ${r.title || 'Untitled'}` },
+        h('a', { class: 'contcard', href: `/p/${r.item_id}`, 'aria-label': `${r.last_finished ? 'Play again' : 'Continue'} ${r.title || 'Untitled'}` },
           t ? h('img', { src: t, alt: '', loading: 'lazy' }) : h('div', { class: 'ph' }),
           h('span', { class: 'ct' }, r.title || 'Untitled'),
           h('span', { class: 'cbar' }, h('i', { style: `width:${pct}%` })),
@@ -136,7 +176,7 @@ const heart = () => {
 };
 
 function row(r, kind) {
-  return h('a', { class: 'pf-row', href: `/poem/?id=${r.item_id}` },
+  return h('a', { class: 'pf-row', href: `/p/${r.item_id}` },
     thumbOf(r.public_thumb_key),
     h('div', { class: 'txt' },
       h('b', {}, r.title || 'Untitled'),
@@ -175,17 +215,21 @@ async function loadLists() {
 }
 
 /* ---------- start ---------- */
-async function main() {
+export async function mount(page) {
+  root = page.view;
+  lists.likes = null; lists.comments = null; tab = 'likes';
   await initAuth();
+  if (!page.alive()) return;
   if (!isMember()) { location.replace('/auth/?next=' + encodeURIComponent('/profile/')); return; }
+  root.innerHTML = PAGE_HTML;
   const u = getSession().user;
   savedName = displayName();
   $('who').textContent = `${u.email || 'Signed in'} · ${signInMethod()}`;
   $('name').value = savedName;
   paintAvatar();
-  onAvatar(paintAvatar);
-  $('main').hidden = false;
-  $('back').addEventListener('click', (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } });
+  page.cleanup(onAvatar(paintAvatar));
+  // the Back button in the header goes back where the viewer came from
+  page.on(document.getElementById('tb-back'), 'click', (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } });
 
   // Name: Save shows only when there is something to save.
   const dirty = () => { const v = $('name').value.trim(); $('save').hidden = !(v && v !== savedName); };
@@ -226,6 +270,5 @@ async function main() {
   paintList();
   loadHistory();
   loadLists();
-  onAuth((s) => { if (!s) location.replace('/'); });
+  page.onAuth((s) => { if (!s) page.nav('/', 'replace'); });
 }
-main();

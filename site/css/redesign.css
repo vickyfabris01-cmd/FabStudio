@@ -305,7 +305,7 @@ button.l-pill { color: var(--soft-ink); }
 .hero-invite { line-height: 1.35; padding-top: .45rem; padding-bottom: .45rem; }
 @media (max-width: 379px) { .brand { font-size: .95rem; gap: .4rem; } .top-actions .chip { padding: 0 .8rem; } .brand-mark { height: 28px; width: 28px; } }
 
-/* ---------- floating player (js/shell.js): a poem that keeps playing while the viewer browses; drag it anywhere ---------- */
+/* ---------- floating player (js/app.js, js/pip.js): a poem that keeps playing while the viewer browses; drag it anywhere ---------- */
 #fp-stash[hidden] { display: none; }
 #fp-pip { position: fixed; left: 0; top: 0; z-index: 35; width: 216px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 8px 28px rgba(0,0,0,.5); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 #fp-pip[hidden] { display: none; }
