@@ -2,6 +2,8 @@
 // signed-in viewer (saved to viewer_item through data.saveProgress):
 //   - where they are (so the page can resume), how long they really listened (seeks do not count),
 //   - a play (counted once the item has played about 5 seconds), and whether the play reached the end.
+//   - whether this visit came from a search result (fromSearch): sent once, with the first counted play (0.1 point, migration 020).
+//     Needs migration 020 (save_progress with p_search); run it before deploying this file.
 // "Reached the end" = at least 60% was really listened to AND the position is in the last 10% of the item (at most the
 // last 30 seconds). Skipping to the end does not count. Saving happens about every 15 seconds while playing, and on
 // pause, end, switching Listen/Watch, and when the page is hidden or closed. Nothing here ever blocks playback.
@@ -11,7 +13,8 @@ const PLAY_AFTER = 5;      // seconds of real playback before a play is counted
 const SAVE_EVERY = 15000;  // ms
 const SHARE = 0.6;         // share of the item that must really be listened to for "finished"
 
-export function createTracker({ item, isMember, getSession, signal }) {
+export function createTracker({ item, isMember, getSession, signal, fromSearch = false }) {
+  let searchPending = !!fromSearch;   // goes with the first counted play of this visit, then never again
   let media = null;
   let mode = 'listen';
   let lastT = 0;
@@ -32,12 +35,14 @@ export function createTracker({ item, isMember, getSession, signal }) {
   const payload = () => ({
     p_item: item.id, p_position: media ? media.currentTime || 0 : 0, p_duration: dur(), p_listened: Math.round(pending * 10) / 10,
     p_play: playPending, p_finished: finishPending, p_mode: mode, p_auto: auto,
+    ...(playPending && searchPending ? { p_search: true } : {}),
   });
   const dirty = () => pending > 0 || playPending || finishPending;
 
   function save({ leaving = false } = {}) {
     if (!media || !isMember() || !dirty()) return;
     const body = payload();
+    if (body.p_search) searchPending = false;
     pending = 0; playPending = false; finishPending = false;
     const token = getSession()?.access_token;
     data.saveProgress(body, { keepalive: leaving, token });

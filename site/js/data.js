@@ -113,7 +113,9 @@ export async function searchCatalog() {
   } catch { return { tags: [], aliases: [], itemTags: [] }; }
 }
 export const mySearches = async (limit = 8) => { try { return await must(sbp.rpc('my_searches', { p_limit: limit })); } catch { return []; } };
-export const saveSearch = (q) => { try { sbp.rpc('save_search', { p_query: q }).then(() => {}, () => {}); } catch { /* best effort */ } };
+// A history entry is a search and the item opened from its results (migration 020); a search with no item is not kept.
+// mySearches gives { query, item_id, last_at }.
+export const saveSearch = (q, item) => { try { sbp.rpc('save_search', { p_query: q, p_item: item }).then(() => {}, () => {}); } catch { /* best effort */ } };
 export const deleteSearch = (q) => must(sbp.rpc('delete_search', { p_query: q }));
 export const clearSearches = () => must(sbp.rpc('clear_searches'));
 export const logSearch = (q, bucket, item = null) => { try { sbp.rpc('log_search', { p_query: q, p_bucket: bucket, p_item: item }).then(() => {}, () => {}); } catch { /* best effort */ } };

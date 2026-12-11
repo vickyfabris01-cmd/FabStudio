@@ -261,7 +261,8 @@ export async function mount(page) {
       try { ms.setActionHandler('enterpictureinpicture', () => { const x = cur(); if (x && x.requestPictureInPicture) x.requestPictureInPicture().catch(() => {}); }); } catch { /* not supported */ }
     } catch { /* a browser without these controls */ }
   }
-  const tracker = createTracker({ item: { id, duration: item.duration }, isMember, getSession, signal: page.signal });
+  // opened by tapping a search result: the first counted play also earns the "from search" point (migration 020)
+  const tracker = createTracker({ item: { id, duration: item.duration }, isMember, getSession, signal: page.signal, fromSearch: arrival.surface === 'search' });
   page.cleanup(() => { try { tracker.detach(); } catch { /* nothing to save */ } });
   const player = ytLinkOnly ? linkOnlyCard() : buildPlayer();
   // What js/app.js needs to keep this item playing while the viewer browses other pages (the mini player), and to end it cleanly.
