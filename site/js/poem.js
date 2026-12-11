@@ -1,7 +1,7 @@
 // One poem: sliding title, player, time and views, description, Like, comments.
 // (Love was removed from posts. Old Love data stays in the database, hidden; Love on a live is a different thing.)
 import { h, fmtDur, fmtAgo, fmtWhen, toast } from '../shared/dom.js';
-import { initAuth, getSession, requireAuth, isMember, displayName } from './auth-ui.js';
+import { initAuth, getSession, requireAuth, isMember, displayName, saveData } from './auth-ui.js';
 import * as data from './data.js';
 import { maybeInvite } from './invite.js';
 import { downloadName, extOf } from '../shared/dl-name.js';
@@ -19,8 +19,6 @@ const ICON = {
   share: svg('<path d="M6 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M18 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M18 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M8.7 10.7l6.6 -3.4"/><path d="M8.7 13.3l6.6 3.4"/>'),
   send: svg('<path d="M10 14l11 -11"/><path d="M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5"/>'),
   download: svg('<path d="M12 4v11"/><path d="M7.5 11l4.5 4.5l4.5 -4.5"/><path d="M5 19h14"/>'),
-  audio: svg('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><path d="M4 15h3v5H5a1 1 0 0 1-1-1v-4zM20 15h-3v5h2a1 1 0 0 0 1-1v-4z"/>'),
-  video: svg('<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>'),
   yt: svg('<rect x="1" y="4.5" width="22" height="15" rx="4.5" fill="#ff0033" stroke="none"/><path d="M10 9l5 3l-5 3z" fill="#fff" stroke="none"/>', 'yt'),
   more: svg('<circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
@@ -228,8 +226,8 @@ export async function mount(page) {
   // After a poem has been played to its end, people without an account are invited to create one (once every 3 days).
   page.on(document, 'ended', (e) => { if (e.target instanceof HTMLMediaElement) setTimeout(maybeInvite, 900); }, true);
 
-  /* media: an item has an audio file and (when made) a video file. Listeners choose Listen or Watch; their last
-     choice is remembered, nothing switches by itself, and a switch carries on from the same second. */
+  /* media: an item has an audio file and a video file. Which one plays follows the account's "Save data by listening"
+     setting (js/auth-ui.js): off plays the video, on plays the audio. An older item with only one file plays that one. */
   const src = data.mediaUrl(item.public_media_key);
   const thumb = data.mediaUrl(item.public_thumb_key);
   const audioKey = item.kind === 'video' ? item.public_alt_key : item.public_media_key;
@@ -271,13 +269,11 @@ export async function mount(page) {
     return { el: h('div', { class: 'player-wrap' }, thumb ? h('img', { class: 'cover', src: thumb, alt: '' }) : null), media: () => null, play: () => Promise.resolve() };
   }
   function buildPlayer() {
-    const both = !!(audioUrl && videoUrl);
-    const KEY = 'fp.mode';
-    let saved = null;
-    try { saved = localStorage.getItem(KEY); } catch { /* private mode */ }
-    let mode = both ? (saved === 'watch' || saved === 'listen' ? saved : (item.kind === 'video' ? 'watch' : 'listen')) : (videoUrl && !audioUrl ? 'watch' : 'listen');
+    const wanted = () => (!videoUrl ? 'listen' : !audioUrl || !saveData() ? 'watch' : 'listen');
+    let mode = wanted();
     const slot = h('div', { class: 'player-slot' });
     let cur = null;
+    let clearEnd = () => {};   // removes the end screen and stops its countdown
 
     const wire = (m) => {
       tracker.attach(m, cur?.mode);
@@ -288,6 +284,7 @@ export async function mount(page) {
       let end = null;
       let countdown = null;
       const clearAgain = () => { clearInterval(countdown); countdown = null; end?.remove(); end = null; };
+      clearEnd = clearAgain;
       m.addEventListener('ended', () => {
         clearAgain();
         const again = h('button', { class: 'replay', type: 'button', 'aria-label': 'Replay' });
@@ -327,7 +324,8 @@ export async function mount(page) {
         if (isMember()) return;
         m.pause();
         requireAuth(cur?.mode === 'watch' ? 'watch' : 'listen').then((s) => {
-          if (s) m.play().catch(() => toast('You are signed in. Tap play to start.'));
+          // signing in can change which version is on screen, so play the one that is there now
+          if (s) cur.media.play().catch(() => toast('You are signed in. Tap play to start.'));
         });
       });
       m.addEventListener('play', () => {
@@ -343,7 +341,7 @@ export async function mount(page) {
     const mount = (m, at = 0, resume = false) => {
       let media;
       if (m === 'watch') {
-        media = h('video', { class: 'player', controls: true, playsinline: true, preload: 'metadata', poster: thumb, src: videoUrl });
+        media = h('video', { class: 'player', controls: !slot.closest('#fp-pip'), playsinline: true, preload: 'metadata', poster: thumb, src: videoUrl });
         media.autoPictureInPicture = true;   // leaving the app while it plays opens the phone's picture-in-picture window
         slot.replaceChildren(media);
       } else {
@@ -358,28 +356,24 @@ export async function mount(page) {
     };
     mount(mode);
 
+    // The setting changed (here, on the profile page while this plays in the small window, or by signing in): change
+    // over at once, from the same second.
+    const follow = () => {
+      const m = wanted();
+      if (m === mode) return;
+      const old = cur.media;
+      const at = old.ended ? 0 : old.currentTime || 0;
+      const was = !old.paused && !old.ended;
+      clearEnd();
+      old.pause();
+      mode = m;
+      mount(m, at, was);
+      old.removeAttribute('src'); old.load();   // stop the other version downloading
+    };
+    P.on(window, 'fp:savedata', follow);
+    P.onAuth(follow);
+
     const el = h('div', { class: 'player-wrap' }, slot);
-    if (both) {
-      // One small switch at the top right of the player: it offers the other side ("Watch" while listening, "Listen" while watching).
-      const sw = h('button', { class: 'modesw', type: 'button' });
-      const paintSw = () => {
-        const toWatch = mode === 'listen';
-        sw.replaceChildren(icon(toWatch ? 'video' : 'audio'), h('span', {}, toWatch ? 'Watch' : 'Listen'));
-        sw.setAttribute('aria-label', toWatch ? 'Watch the video' : 'Listen to the audio only');
-      };
-      paintSw();
-      sw.addEventListener('click', () => {
-        const m = mode === 'listen' ? 'watch' : 'listen';
-        const at = cur.media ? cur.media.currentTime || 0 : 0;
-        const was = cur.media ? !cur.media.paused : false;
-        cur.media?.pause();
-        mode = m;
-        try { localStorage.setItem(KEY, m); } catch { /* ignore */ }
-        mount(m, at, was);
-        paintSw();
-      });
-      el.append(sw);
-    }
     return { el, media: () => cur.media, play: () => (cur.media ? cur.media.play() : Promise.resolve()), current: () => cur };
   }
   const media = player.el;

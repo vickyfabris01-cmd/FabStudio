@@ -7,10 +7,11 @@
 // description is the last resort. Order: items whose title matches come first; then items matched by tags, those that match
 // every part before those that match some; then description-only matches. The viewer's own score only adjusts the order
 // inside each group (and settles ties).
-const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'for', 'to', 'in', 'on', 'with', 'me', 'my', 'i', 'some', 'something', 'please', 'show', 'find', 'want', 'that', 'is', 'are', 'it']);
+const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'for', 'to', 'in', 'on', 'with', 'me', 'my', 'i', 'some', 'something', 'please', 'show', 'find', 'want', 'that', 'is', 'are', 'it',
+  'audio', 'audios', 'video', 'videos']);   // every item has both, so these words narrow nothing (a tag of that name still matches)
 // How much a matched part counts, by the type of the tag it came from.
 const TYPE_WEIGHT = { language: 3, form: 3, theme: 2, mood: 1.5, occasion: 1.5, delivery: 1 };
-const TRAITS = { audio: 'Audio', video: 'Video', short: 'Short', long: 'Long', new: 'New' };
+const TRAITS = { short: 'Short', long: 'Long', new: 'New' };
 
 export const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 const words = (s) => (norm(s) ? norm(s).split(' ') : []);
@@ -71,10 +72,7 @@ const partWeight = (index, part) => {
   return w;
 };
 
-const isVideo = (it) => it.kind === 'video' || /^video\//.test(it.mime || '');
 const hasTrait = (it, trait) => {
-  if (trait === 'audio') return !isVideo(it);
-  if (trait === 'video') return isVideo(it);
   if (trait === 'short') return Number(it.duration) > 0 && Number(it.duration) <= 180;
   if (trait === 'long') return Number(it.duration) >= 480;
   if (trait === 'new') return it.published_at && Date.now() - new Date(it.published_at).getTime() < 7 * 86400000;

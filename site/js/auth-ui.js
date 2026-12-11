@@ -42,6 +42,7 @@ async function startAuth() {
   sbp.auth.onAuthStateChange((event, s) => {
     session = s;
     notify();
+    syncSaveData();
     setTimeout(loadAvatar, 0);
     // Never call Supabase inside this callback directly; defer it.
     if (event === 'PASSWORD_RECOVERY') setTimeout(() => passwordDialog('Choose a new password'), 0);
@@ -328,6 +329,44 @@ export function avatarNode(cls = '') {
   return span;
 }
 
+/* ---------- save data by listening ---------- */
+// One setting instead of a Listen / Watch switch on every item. Off (the default): items open as video. On: they open as
+// audio only, which uses far less data. It is kept on the account (user_metadata.save_data), so it follows the person to
+// their other devices. Anyone not signed in counts as off. The player listens for 'fp:savedata' and changes at once.
+let savingTo = null;           // the value being saved right now, or null
+let lastSaveData = false;
+export const saveData = () => isMember() && (savingTo ?? session.user.user_metadata?.save_data === true);
+
+function syncSaveData() {
+  const on = saveData();
+  for (const b of document.querySelectorAll('.sd-switch')) { b.setAttribute('aria-checked', String(on)); b.disabled = savingTo !== null; }
+  if (on === lastSaveData) return;
+  lastSaveData = on;
+  window.dispatchEvent(new Event('fp:savedata'));
+}
+
+async function setSaveData(on) {
+  if (savingTo !== null || !isMember()) return;
+  savingTo = on;
+  syncSaveData();
+  try {
+    const { error } = await sbp.auth.updateUser({ data: { save_data: on } });
+    if (error) throw error;
+    toast(on ? 'Save data is on. Items play as audio.' : 'Save data is off. Items play as video.');
+  } catch { toast('Could not save that. Check your connection and try again.'); }
+  savingTo = null;
+  syncSaveData();
+}
+
+// The switch itself, used in the account menu and on the profile page. Both stay in step.
+export function saveDataSwitch() {
+  return h('button', {
+    class: 'sd-switch', type: 'button', role: 'switch', 'aria-label': 'Save data by listening',
+    'aria-checked': String(saveData()), disabled: savingTo !== null,
+    onclick: (e) => { e.stopPropagation(); setSaveData(!saveData()); },
+  });
+}
+
 /* ---------- header chip ---------- */
 // A signed-in person sees their round avatar. Tapping it opens a small menu: name and email, Profile, Sign out.
 // Someone signed out sees "Sign in". Pass { newTab: true } where leaving the page would be rude (the live room).
@@ -349,7 +388,7 @@ export function mountAccountChip(el, { newTab = false } = {}) {
     menu = h('div', { class: 'acct-menu', role: 'menu' },
       h('div', { class: 'acct-who' }, avatarNode('lg'),
         h('div', { class: 'acct-id' }, h('b', {}, displayName()), h('span', {}, u.email || ''))),
-      window.fpTheme ? h('div', { class: 'acct-theme' }, window.fpTheme.control()) : null,
+      h('div', { class: 'acct-save' }, h('span', {}, 'Save data by listening'), saveDataSwitch()),
       h('a', { class: 'acct-item', role: 'menuitem', href: '/profile/', target: newTab ? '_blank' : null, rel: newTab ? 'noopener' : null }, 'Profile'),
       h('button', { class: 'acct-item out', type: 'button', role: 'menuitem', onclick: async () => {
         close();

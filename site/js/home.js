@@ -20,14 +20,8 @@ function liveText(l) {
   return l.state === 'live' ? '\u25cf Live now \u00b7 Join' : `Next live \u00b7 ${l.starts_at ? new Date(l.starts_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : l.title}`;
 }
 
-// Filter chips: All, Audio, Video, then the five most used tags. Filtering happens here in the browser.
-const audioKeyOf = (it) => (it.kind === 'video' ? it.public_alt_key : it.public_media_key);
-const videoKeyOf = (it) => (it.kind === 'video' ? it.public_media_key : it.public_alt_key);
-const BASE = [
-  { key: 'all', label: 'All', test: null },
-  { key: 'audio', label: 'Audio', test: (it) => !!audioKeyOf(it) },
-  { key: 'video', label: 'Video', test: (it) => !!videoKeyOf(it) },
-];
+// Filter chips: All, then the seven most used tags. Filtering happens here in the browser.
+const BASE = [{ key: 'all', label: 'All', test: null }];
 async function topTags(items) {
   try {
     const cat = await searchCatalog();
@@ -41,7 +35,7 @@ async function topTags(items) {
       count.set(r.tag_id, (count.get(r.tag_id) || 0) + 1);
     }
     const byId = new Map((cat.tags || []).map((t) => [t.id, t]));
-    return [...count.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).slice(0, 5)
+    return [...count.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).slice(0, 7)
       .map(([id]) => byId.get(id)).filter(Boolean)
       .map((t) => ({ key: 'tag-' + t.id, label: t.name, test: (it) => !!of.get(it.id)?.has(t.id) }));
   } catch { return []; }

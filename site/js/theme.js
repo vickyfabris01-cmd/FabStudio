@@ -1,5 +1,5 @@
 // Light and dark. By default the site follows the device. A three-way control (Auto, Light, Dark) sits in the footer
-// of the home and policies pages and in the account menu; the choice is remembered on this device.
+// of the home, about and policies pages; the choice is remembered on this device.
 // Loaded in <head> (not as a module) so the page never flashes the wrong theme.
 (function () {
   var KEY = 'fp.theme';
@@ -28,7 +28,7 @@
     try { localStorage.setItem(KEY, choice); } catch (e) { /* kept for this page only */ }
     apply();
   }
-  // A fresh control each time (the footer and the account menu each get their own).
+  // A fresh control each time.
   function control() {
     var box = document.createElement('div');
     box.className = 'theme-ctl';

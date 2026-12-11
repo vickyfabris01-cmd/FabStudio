@@ -1,10 +1,11 @@
 // The profile page (/profile/): your photo, your name, what you played, your likes and comments, and deleting your account.
 //  - Photo: from Google at sign-in. "Upload photo" replaces it, "Use Google photo" brings it back.
 //  - Name: edited in place. The Save button only appears once the name has changed.
+//  - Save data by listening: the switch, with how it works.
 //  - History: the same cards as the home page History row, with a small x to remove one from the list.
 //  - Likes / Comments: a small switch over a box that shows the three newest rows and scrolls inside for older ones.
 import { initAuth, isMember, getSession, displayName, onAvatar, updateDisplayName, deleteMyAccount, signInMethod,
-  avatarNode, googleAvatar, hasCustomAvatar, setCustomAvatar, clearCustomAvatar } from './auth-ui.js';
+  avatarNode, googleAvatar, hasCustomAvatar, setCustomAvatar, clearCustomAvatar, saveDataSwitch } from './auth-ui.js';
 import { h, toast, fmtDur, fmtWhen } from '../shared/dom.js';
 import * as data from './data.js';
 
@@ -22,6 +23,18 @@ const PAGE_HTML = `
       </form>
       <p id="msg" class="error" role="alert"></p>
       <p class="muted small" id="who"></p>
+    </section>
+
+    <section class="pf-save">
+      <div class="pf-savehead"><h2>Save data by listening</h2><span id="saveslot"></span></div>
+      <p class="muted small">Every poem comes as a video and as audio. This chooses which one plays.</p>
+      <ul class="muted small">
+        <li><b>Off:</b> poems play as video.</li>
+        <li><b>On:</b> poems play as audio only, with the picture or animated screen. This uses much less data.</li>
+        <li>Switching while a poem is playing carries on from the same second.</li>
+        <li>Your choice is saved to your account.</li>
+        <li>Live shows and downloads are not changed.</li>
+      </ul>
     </section>
 
     <section class="controw pf-sec" id="histcard" hidden>
@@ -228,6 +241,7 @@ export async function mount(page) {
   $('name').value = savedName;
   paintAvatar();
   page.cleanup(onAvatar(paintAvatar));
+  $('saveslot').replaceChildren(saveDataSwitch());
   // the Back button in the header goes back where the viewer came from
   page.on(document.getElementById('tb-back'), 'click', (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } });
 

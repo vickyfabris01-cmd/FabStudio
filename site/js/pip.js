@@ -73,7 +73,7 @@ export function createPip({ onTap, onClose }) {
       cap.textContent = title || 'Untitled';
       if (wrap) {
         const v = wrap.querySelector('video');
-        home = { parent: wrap.parentNode, next: wrap.nextSibling, wrap, controls: v ? v.controls : false };
+        home = { parent: wrap.parentNode, next: wrap.nextSibling, wrap };
         if (v) v.controls = false;
         body.replaceChildren(wrap);
       }
@@ -84,8 +84,8 @@ export function createPip({ onTap, onClose }) {
     close() {
       clearInterval(tick); tick = 0;
       if (home) {
-        const { parent, next, wrap, controls } = home; home = null;
-        const v = wrap.querySelector('video'); if (v) v.controls = controls;
+        const { parent, next, wrap } = home; home = null;
+        const v = wrap.querySelector('video'); if (v) v.controls = true;
         if (parent) parent.insertBefore(wrap, next && next.parentNode === parent ? next : null);
       }
       body.querySelectorAll('audio,video').forEach((m) => { try { m.pause(); m.removeAttribute('src'); m.load(); } catch { /* gone anyway */ } });
