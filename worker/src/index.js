@@ -13,7 +13,7 @@ export { LiveRoom };
 
 // <folder>/<id>.<ext>, plus an item's second version (items/<id>.alt.<ext>) and screen background (thumbs/<id>.bg.<ext>)
 const KEY_RE = /^(captures|tunes|bakes|items|thumbs)\/[0-9a-f-]{36}(\.(alt|bg))?\.[a-z0-9]{2,5}$/;
-const PUB_RE = /^(pub\/[0-9a-f-]{36}\/(media|alt|bg|thumb(-[0-9]{10,14})?)\.[a-z0-9]{2,5}|hero\/[1-7]-[0-9]{10,14}\.jpg)$/;   // posts, and the home page hero pictures
+const PUB_RE = /^(pub\/[0-9a-f-]{36}\/(v[0-9]{10,14}\/)?(media|alt|bg|thumb(-[0-9]{10,14})?)\.[a-z0-9]{2,5}|hero\/[1-7]-[0-9]{10,14}\.jpg)$/;   // posts, and the home page hero pictures
 const UUID_RE = /^[0-9a-f-]{36}$/;
 const MAX_PART = 10 * 1024 * 1024; // client sends 8 MB parts; allow headroom
 
@@ -161,6 +161,126 @@ async function deleteByPrefix(bucket, prefix) {
   } while (cursor);
 }
 
+async function listAll(bucket, prefix) {
+  const out = [];
+  let cursor;
+  do {
+    const page = await bucket.list({ prefix, cursor });
+    out.push(...page.objects);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return out;
+}
+
+/* ---------- the database, as the signed-in owner (the same rules as the Studio itself) ---------- */
+async function rest(env, request, path, { method = 'GET', body } = {}) {
+  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, {
+    method,
+    headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${bearer(request)}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    throw new HttpError(r.status >= 500 ? 502 : 400, `Database: ${String(e.message || r.status).slice(0, 200)}`);
+  }
+  return r.status === 204 ? [] : await r.json();
+}
+const OFF = { public_media_key: null, public_thumb_key: null, public_alt_key: null, public_bg_key: null };
+const PUB_COLS = 'status,published_at,public_media_key,public_thumb_key,public_alt_key,public_bg_key';
+// The only columns a publish may set from what the Studio sends.
+const ROW_FIELDS = ['kind', 'mime', 'duration', 'alt_mime', 'scene', 'youtube_id', 'thumb_kind', 'lyrics_available'];
+const keysOf = (row) => [row?.public_media_key, row?.public_thumb_key, row?.public_alt_key, row?.public_bg_key].filter(Boolean);
+
+// Publish / Update that never leaves a post half made: copy into a new folder, check every file, then switch the row in
+// one step. Until that step the public page keeps the old files; if anything fails they are simply still there.
+// The version before this one is kept until the next Update, for pages that are already open.
+async function publishSwitch(env, request, id, b, files) {
+  const bucket = env.PRIVATE_BUCKET;
+  const before = (await rest(env, request, `published_items?id=eq.${id}&select=${PUB_COLS}`))[0];
+  if (!before) throw new HttpError(409, 'The item is not saved online yet. Try again.');
+  for (const f of files) {
+    const head = await bucket.head(f.from);
+    if (!head) throw new HttpError(404, 'File not uploaded yet');
+    const expected = Number(b.sizes?.[f.from]);
+    if (expected && head.size !== expected) throw new HttpError(409, 'A file is not completely uploaded yet');
+    f.size = head.size;
+  }
+  const folder = `pub/${id}/v${Date.now()}/`;
+  const out = { publicAltKey: null, publicBgKey: null };
+  for (const f of files) out[f.out] = `${folder}${f.name}.${extOf(f.from)}`;
+  const publishedAt = before.published_at || new Date().toISOString();
+  try {
+    for (const f of files) {
+      const obj = await bucket.get(f.from);
+      if (!obj) throw new HttpError(404, 'File not uploaded yet');
+      await env.PUBLIC_BUCKET.put(out[f.out], obj.body, { httpMetadata: obj.httpMetadata });
+      const copy = await env.PUBLIC_BUCKET.head(out[f.out]);
+      if (!copy || copy.size !== f.size) throw new HttpError(502, 'A file did not copy completely');
+    }
+    const patch = {
+      status: 'published', published_at: publishedAt, public_media_key: out.publicMediaKey, public_thumb_key: out.publicThumbKey,
+      public_alt_key: out.publicAltKey, public_bg_key: out.publicBgKey, updated_at: new Date().toISOString(),
+    };
+    for (const k of ROW_FIELDS) if (b.row && k in b.row) patch[k] = b.row[k];
+    const saved = await rest(env, request, `published_items?id=eq.${id}`, { method: 'PATCH', body: patch });
+    if (!saved.length) throw new HttpError(409, 'That item is gone');
+  } catch (e) {
+    // Did the switch happen although its answer was lost? Only remove the new files when it surely did not.
+    const now = await rest(env, request, `published_items?id=eq.${id}&select=${PUB_COLS}`).catch(() => null);
+    if (!now) throw e;
+    if (now[0]?.public_media_key !== out.publicMediaKey) {
+      await deleteByPrefix(env.PUBLIC_BUCKET, folder).catch(() => {});
+      throw e;
+    }
+  }
+  try {
+    const keep = new Set([...keysOf(before), ...Object.values(out)]);
+    const old = (await listAll(env.PUBLIC_BUCKET, `pub/${id}/`)).map((o) => o.key).filter((k) => !keep.has(k));
+    if (old.length) await env.PUBLIC_BUCKET.delete(old);
+  } catch { /* tidied at the next Update */ }
+  return { ...out, publishedAt, committed: true };
+}
+
+// Published posts with a missing file, and files whose item no longer exists.
+const ID_IN_KEY = /^(?:pub\/|items\/|thumbs\/)([0-9a-f-]{36})[./]/;
+async function filesById(env) {
+  const out = new Map();
+  for (const [bucket, prefix] of [[env.PUBLIC_BUCKET, 'pub/'], [env.PRIVATE_BUCKET, 'items/'], [env.PRIVATE_BUCKET, 'thumbs/']]) {
+    for (const o of await listAll(bucket, prefix)) {
+      const id = ID_IN_KEY.exec(o.key)?.[1];
+      if (!id) continue;
+      if (!out.has(id)) out.set(id, []);
+      out.get(id).push({ bucket, key: o.key, size: o.size });
+    }
+  }
+  return out;
+}
+// Which of these ids have a row. Any database trouble stops here, so nothing is ever called a leftover by mistake.
+async function existingIds(env, request, ids) {
+  const have = new Set();
+  for (let i = 0; i < ids.length; i += 100) {
+    for (const r of await rest(env, request, `published_items?id=in.(${ids.slice(i, i + 100).join(',')})&select=id`)) have.add(r.id);
+  }
+  return have;
+}
+async function checkAll(env, request) {
+  const files = await filesById(env);
+  const have = await existingIds(env, request, [...files.keys()]);
+  const leftovers = [...files].filter(([id]) => !have.has(id)).map(([id, list]) => ({ id, bytes: list.reduce((n, f) => n + f.size, 0) }));
+  const stored = new Set((await listAll(env.PUBLIC_BUCKET, 'pub/')).map((o) => o.key));
+  const broken = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = await rest(env, request, `published_items?status=eq.published&select=id,title,${PUB_COLS}&order=id&limit=1000&offset=${from}`);
+    for (const r of rows) {
+      const missing = [['public_media_key', 'main file'], ['public_thumb_key', 'thumbnail'], ['public_alt_key', 'second version'], ['public_bg_key', 'background']]
+        .filter(([k]) => r[k] && !stored.has(r[k])).map(([, label]) => label);
+      if (missing.length) broken.push({ id: r.id, title: r.title, missing });
+    }
+    if (rows.length < 1000) break;
+  }
+  return { broken, leftovers };
+}
+
 // Public file download with Range support (needed for audio/video seeking).
 async function servePublic(request, env, key) {
   if (!PUB_RE.test(key)) throw new HttpError(404, 'Not found');
@@ -295,6 +415,17 @@ export default {
         return json({ ok: true }, cors);
       }
 
+      // The same sound already in private storage (a bake) becomes the item's file without being sent again.
+      if (path === '/upload/copy' && request.method === 'POST') {
+        const b = await request.json();
+        const from = keyFrom(b.from);
+        const to = keyFrom(b.to);
+        const obj = await bucket.get(from);
+        if (!obj || (b.size && obj.size !== b.size)) throw new HttpError(404, 'Nothing to copy');
+        await bucket.put(to, obj.body, { httpMetadata: obj.httpMetadata });
+        return json({ ok: true }, cors);
+      }
+
       if (path === '/upload/object' && request.method === 'DELETE') {
         await bucket.delete(keyFrom(url.searchParams.get('key')));
         return json({ ok: true }, cors);
@@ -334,6 +465,13 @@ export default {
           out.publicBgKey = `pub/${id}/bg.${extOf(bgKey)}`;
           pairs.push([bgKey, out.publicBgKey]);
         }
+        if (b.commit) {
+          const files = [{ from: mediaKey, out: 'publicMediaKey', name: 'media' }, { from: thumbKey, out: 'publicThumbKey', name: 'thumb' }];
+          if (b.altKey) files.push({ from: b.altKey, out: 'publicAltKey', name: 'alt' });
+          if (b.bgKey) files.push({ from: b.bgKey, out: 'publicBgKey', name: 'bg' });
+          return json(await publishSwitch(env, request, id, b, files), cors);
+        }
+        // a Studio that has not updated yet
         await deleteByPrefix(env.PUBLIC_BUCKET, `pub/${id}/`);
         for (const [from, to] of pairs) {
           const obj = await bucket.get(from);
@@ -371,19 +509,38 @@ export default {
         return json(out, cors);
       }
 
+      // Hidden from the public first, then the files go. Safe to repeat.
       if (path === '/unpublish' && request.method === 'POST') {
-        const id = idFrom((await request.json()).itemId);
+        const b = await request.json();
+        const id = idFrom(b.itemId);
+        if (b.commit) await rest(env, request, `published_items?id=eq.${id}`, { method: 'PATCH', body: { status: 'unpublished', ...OFF, updated_at: new Date().toISOString() } });
         await deleteByPrefix(env.PUBLIC_BUCKET, `pub/${id}/`);
-        return json({ ok: true }, cors);
+        return json({ ok: true, committed: !!b.commit }, cors);
       }
 
-      // Removes every file of an item, public and private.
+      // Removes every file of an item, public and private (and with commit, the item itself, last). Safe to repeat.
       if (path === '/item/delete' && request.method === 'POST') {
-        const id = idFrom((await request.json()).itemId);
+        const b = await request.json();
+        const id = idFrom(b.itemId);
+        if (b.commit) await rest(env, request, `published_items?id=eq.${id}`, { method: 'PATCH', body: { status: 'unpublished', ...OFF, updated_at: new Date().toISOString() } });
         await deleteByPrefix(env.PUBLIC_BUCKET, `pub/${id}/`);
         await deleteByPrefix(bucket, `items/${id}.`);
         await deleteByPrefix(bucket, `thumbs/${id}.`);
-        return json({ ok: true }, cors);
+        if (b.commit) await rest(env, request, `published_items?id=eq.${id}`, { method: 'DELETE' });
+        return json({ ok: true, committed: !!b.commit }, cors);
+      }
+
+      if (path === '/check' && request.method === 'GET') return json(await checkAll(env, request), cors);
+      if (path === '/check/clean' && request.method === 'POST') {
+        const ids = [...new Set((await request.json()).ids || [])].map(idFrom);
+        const have = await existingIds(env, request, ids);   // looked up again: only what has no item now
+        const files = await filesById(env);
+        let removed = 0;
+        for (const id of ids) {
+          if (have.has(id)) continue;
+          for (const f of files.get(id) || []) { await f.bucket.delete(f.key); removed++; }
+        }
+        return json({ ok: true, removed }, cors);
       }
 
       // The home page hero pictures (7 slots). Each replacement gets a new file name so no cache shows the old one.

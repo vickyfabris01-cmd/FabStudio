@@ -3,7 +3,8 @@
 // screen, and starts again by itself if the app was closed before it finished.
 // It uses the normal sync for the uploads, so there is only ever one upload path.
 import { db, now } from './db.js';
-import { syncAndWait, getSyncState } from './sync.js';
+import { syncAndWait, pushRows, getSyncState } from './sync.js';
+import { failureOf } from './transfers.js';
 import { publishItem, uploadEvents } from './api.js';
 import { itemTagIds, pushTags } from './tags.js';
 import { h, toast } from './ui.js';
@@ -116,17 +117,32 @@ async function snapshot(poemId) {
 async function whenOnline(job) {
   if (navigator.onLine) return;
   change(job, { state: 'waiting', label: 'Waiting for internet' });
-  await new Promise((resolve) => window.addEventListener('online', resolve, { once: true }));
+  await new Promise((resolve) => {
+    const go = () => { window.removeEventListener('online', go); job.wake = null; resolve(); };
+    job.wake = go;   // Cancel also ends the wait
+    window.addEventListener('online', go);
+  });
   change(job, { state: 'running', label: 'Preparing' });
 }
 
 const gone = () => permanent(new Error('That item is gone.'), true);
 const signedOut = () => permanent(new Error('Sign in again in Settings, then publish again.'));
+const check = (job) => { if (job.cancelled) throw permanent(new Error('Stopped.'), true); };
+const PENDING = [['mediaPending', 'blob', 'mediaKey'], ['thumbPending', 'thumbBlob', 'thumbKey'], ['altPending', 'altBlob', 'altKey'], ['bgPending', 'bgBlob', 'bgKey']];
+
+// What the public page reads from the row besides the file keys. The server sets these together with the new files.
+function publicFields(row) {
+  const out = { kind: row.kind, mime: row.mime ?? null, duration: row.duration ?? null, alt_mime: row.altMime ?? null, scene: row.scene ?? null, youtube_id: row.youtubeId ?? null };
+  if (row.thumbKind) out.thumb_kind = row.thumbKind;
+  if (row.lyricsAvailable != null) out.lyrics_available = !!row.lyricsAvailable;
+  return out;
+}
 
 // One try. Progress: 0-80 uploading the files, 85 copying to the public site, 95 finishing, 100 done.
 async function attempt(job) {
   const id = job.id;
   await whenOnline(job);
+  check(job);
   let row = await db.items.get(id);
   if (!row) throw gone();
   if (row.title) job.title = row.title;
@@ -139,11 +155,7 @@ async function attempt(job) {
   if (missing) throw permanent(new Error(missing));
 
   // How many bytes still have to go up, so the upload can be shown as a percentage.
-  const pend = [];
-  if (row.mediaPending && row.blob) pend.push([row.mediaKey, row.blob.size]);
-  if (row.thumbPending && row.thumbBlob) pend.push([row.thumbKey, row.thumbBlob.size]);
-  if (row.altPending && row.altBlob) pend.push([row.altKey, row.altBlob.size]);
-  if (row.bgPending && row.bgBlob) pend.push([row.bgKey, row.bgBlob.size]);
+  const pend = PENDING.filter(([flag, blob]) => row[flag] && row[blob]).map(([, blob, key]) => [row[key], row[blob].size]);
   const total = pend.reduce((n, p) => n + p[1], 0);
   const sent = {};
   const onProgress = (e) => {
@@ -156,15 +168,22 @@ async function attempt(job) {
   uploadEvents.addEventListener('progress', onProgress);
   try {
     change(job, { label: total ? 'Uploading' : 'Syncing', pct: Math.max(job.pct, 1) });
-    await syncAndWait();
+    await syncAndWait(id);
   } finally {
     uploadEvents.removeEventListener('progress', onProgress);
   }
+  check(job);
 
   row = await db.items.get(id);
   if (!row) throw gone();
   if (getSyncState().state === 'auth') throw signedOut();
-  if (row.mediaPending || row.thumbPending || row.altPending || row.bgPending || row.dirty) throw new Error(getSyncState().error || 'The upload did not finish.');
+  if (PENDING.some(([flag]) => row[flag]) || row.dirty) {
+    for (const [, , key] of PENDING) {
+      const f = row[key] ? await failureOf(row[key]) : null;
+      if (f?.permanent) throw permanent(new Error(f.error));
+    }
+    throw new Error(getSyncState().error || 'The upload did not finish.');
+  }
 
   // Every publish and every Update needs at least one tag, and the tags must be on the server before the item goes public.
   if (row.kind !== 'live') {
@@ -174,44 +193,70 @@ async function attempt(job) {
     if (!(await pushTags(id))) throw new Error('The tags could not be saved yet.');
   }
 
+  check(job);
   change(job, { label: 'Publishing', pct: Math.max(job.pct, 85) });
-  const out = await publishItem(id, row.mediaKey, row.thumbKey, { altKey: row.altKey || undefined, bgKey: row.bgKey || undefined });
+  // The server copies into a new folder, checks every file, and only then points the public page at them.
+  const out = await publishItem(id, row.mediaKey, row.thumbKey, {
+    altKey: row.altKey || undefined, bgKey: row.bgKey || undefined,
+    commit: true, row: publicFields(row), sizes: Object.fromEntries(pend),
+  });
 
   change(job, { label: 'Finishing', pct: 95 });
   await db.items.update(id, {
-    status: 'published', publishedAt: row.publishedAt || now(), publicMediaKey: out.publicMediaKey,
+    status: 'published', publishedAt: out.publishedAt || row.publishedAt || now(), publicMediaKey: out.publicMediaKey,
     publicThumbKey: out.publicThumbKey, publicAltKey: out.publicAltKey || null, publicBgKey: out.publicBgKey || null, ...(await snapshot(row.poemId)), publishRequested: 0, needsRepublish: 0, updatedAt: now(), dirty: 1,
   });
-  await syncAndWait();
+  try { await pushRows(); } catch (e) { if (!out.committed) throw e; /* the page is already switched; the rest syncs later */ }
   row = await db.items.get(id);
-  if (row?.dirty) throw new Error('The files are ready but the page did not update. Tap Publish again.');
+  if (!out.committed && row?.dirty) throw new Error('The files are ready but the page did not update. Tap Publish again.');
 }
 
+const WAITS = [4, 8, 16, 30, 60, 120, 120];
 async function run(job) {
   change(job, { state: 'running', pct: 1, label: 'Preparing' });
   try {
-    for (let tries = 1; ; tries++) {
+    for (let tries = 0; ; ) {
       try { await attempt(job); break; }
       catch (e) {
         // Network trouble and server errors are tried again. Anything else stops the job.
-        const again = !e.permanent && (!e.status || e.status >= 500) && tries < 4;
-        if (!again) throw e;
+        const again = !e.permanent && (!e.status || e.status >= 500 || e.status === 409);
+        if (!again || job.cancelled) throw e;
+        if (!navigator.onLine) continue;               // being offline does not count: it waits for the connection
+        if (tries >= WAITS.length) throw e;
         change(job, { label: 'Connection problem, trying again' });
-        await sleep(tries * 4000);
+        await Promise.race([sleep(WAITS[tries] * 1000), new Promise((r) => { job.wake = r; })]);
+        job.wake = null;
+        tries++;
       }
     }
-    await db.items.update(job.id, { publishRequested: 0 }).catch(() => {});
+    await db.items.update(job.id, { publishRequested: 0, publishError: '' }).catch(() => {});
     change(job, { state: 'done', pct: 100, label: 'Published' });
     toast(`Published: ${job.title || 'item'}`);
     setTimeout(() => { if (jobs.get(job.id) === job) jobs.delete(job.id); }, 5000);
     job.resolve();
   } catch (e) {
     const msg = e.message || String(e);
-    await db.items.update(job.id, { publishRequested: 0 }).catch(() => {});
-    change(job, { state: 'error', label: 'Failed', error: msg });
+    // The reason is kept on the item, so it is still there after the app is closed.
+    await db.items.update(job.id, { publishRequested: 0, publishError: job.cancelled ? '' : msg }).catch(() => {});
+    if (job.cancelled) jobs.delete(job.id);
+    change(job, { state: 'error', label: job.cancelled ? 'Stopped' : 'Failed', error: msg });
     if (!e.silent) toast(`Publishing failed: ${msg}`);
     job.reject(e);
   }
+}
+
+// Stops a publish that is waiting or running (the item is being unpublished or deleted).
+export function cancelPublish(id) {
+  const job = jobs.get(id);
+  if (!job) return;
+  job.cancelled = true;
+  const i = waitingJobs.indexOf(job);
+  if (i >= 0) {
+    waitingJobs.splice(i, 1);
+    jobs.delete(id);
+    change(job, { state: 'error', label: 'Stopped', error: 'Stopped.' });
+    job.reject(new Error('Stopped.'));
+  } else job.wake?.();
 }
 
 async function pump() {
@@ -237,7 +282,7 @@ export function requestPublish(id, title = '') {
   job.promise.catch(() => {}); // nobody has to listen
   jobs.set(id, job);
   waitingJobs.push(job);
-  db.items.update(id, { publishRequested: 1 }).catch(() => {}); // remembered, so it resumes after a restart
+  db.items.update(id, { publishRequested: 1, publishError: '' }).catch(() => {}); // remembered, so it resumes after a restart
   change(job, {});
   pump();
   return job.promise;
@@ -248,7 +293,7 @@ async function resumePending() {
   if (!navigator.onLine || !(await db.meta.get('owner'))) return;
   const rows = await db.items.filter((x) => x.publishRequested === 1).toArray();
   for (const r of rows) {
-    if (r.status === 'published') { await db.items.update(r.id, { publishRequested: 0 }); continue; }
+    if (r.op || (r.status === 'published' && !r.needsRepublish)) { await db.items.update(r.id, { publishRequested: 0 }); continue; }
     requestPublish(r.id, r.title);
   }
 }

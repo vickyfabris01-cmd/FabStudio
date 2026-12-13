@@ -20,7 +20,7 @@ OWNER_USER_ID = "fd462ef4-8cb3-4ec3-9ba5-ab0ef64d4e14"
 # Exact addresses FabStudio runs on. No trailing slashes.
 ALLOWED_ORIGINS = "https://fabstudio.pages.dev,http://localhost:8788,http://127.0.0.1:5500"
 # Largest single file accepted, in MB.
-MAX_UPLOAD_MB = "500"
+MAX_UPLOAD_MB = "600"
 SFU_APP_ID = "7f9c810f93f9fac265edad01aebd4477"
 
 # Phase 3 (Live): ADD these to worker/wrangler.toml, then run `npx wrangler deploy` (docs/LIVE.md, section 3).

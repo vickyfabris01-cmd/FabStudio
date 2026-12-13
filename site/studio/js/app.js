@@ -6,6 +6,10 @@ import { syncNow, syncSoon, startSyncLoop, getSyncState, getBlob } from './sync.
 import { startCapture, recoverOrphans, isRecording } from './recorder.js';
 import { h, fmtDur, fmtSize, fmtDate, extFor, toast, probeDuration, playButton, fileChip, popMenu, openModal, micIcon, dotsIcon, stopIcon, pencilIcon, tabIcon } from './ui.js';
 import { publishListView, itemView } from './publish.js';
+import { uploadsPanel, onTransfers, overall } from './transfers.js';
+import { startOps } from './ops.js';
+import { loadCatalog } from './tags.js';
+import { checkFiles, removeLeftovers } from './api.js';
 import { bakerView, openBakeModal } from './baker.js';
 import { liveListView, liveConsoleView } from './live.js';
 import { homeView } from './home.js';
@@ -137,6 +141,8 @@ async function boot() {
   armHistory();
   renderShell();
   startSyncLoop();
+  startOps();
+  loadCatalog().catch(() => {});   // the tag list is kept on the device for when there is no internet
   backfillColumns();
 }
 
@@ -161,11 +167,20 @@ function renderLogin() {
 
 function syncText(s) {
   const waiting = s.pending ? `, ${s.pending} waiting` : '';
-  return { idle: s.pending ? `${s.pending} waiting` : 'Synced', syncing: 'Syncing…', offline: 'Offline' + waiting, auth: 'Sign in to sync', error: 'Sync problem' + waiting }[s.state] || '';
+  const pct = overall();
+  if (pct != null && s.state !== 'offline') return `Uploading ${pct}%`;
+  return { idle: s.pending ? `${s.pending} waiting` : 'Synced', syncing: 'Syncing…', uploading: 'Uploading…', offline: 'Offline' + waiting, auth: 'Sign in to sync', error: 'Sync problem' + waiting }[s.state] || '';
 }
 
 function renderShell() {
-  const pill = h('button', { class: 'pill', onclick: () => goTab('settings') });
+  const pill = h('button', { class: 'pill', onclick: () => {
+    if (!getSyncState().pending && overall() == null) return goTab('settings');
+    const m = openModal(h('h3', {}, 'Waiting to sync'), uploadsPanel(),
+      h('p', { class: 'muted small' }, 'Keep the app open while files upload. After closing, they continue when you open it again.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => syncNow({ pull: false }) }, 'Try now'),
+        h('button', { class: 'btn', type: 'button', onclick: () => { m.close(); goTab('settings'); } }, 'Settings'),
+        h('span', { class: 'grow' }), h('button', { class: 'btn primary', type: 'button', onclick: () => m.close() }, 'Close')));
+  } });
   homeBtn = h('button', { class: 'homebtn', type: 'button', hidden: true, onclick: () => goTab('home') }, '‹ Home');
   moreBtn = h('button', { class: 'morebtn', type: 'button', hidden: true, onclick: () => { if (!backTo(MORE_ROOT)) goTab('more'); } }, '‹ More');
   // Phone bottom nav (Poems, Home, Posts, More) and the sidebar for tablets and laptops (CSS shows one set).
@@ -197,6 +212,7 @@ function renderShell() {
   };
   window.addEventListener('sync-state', paintPill);
   paintPill();
+  onTransfers(() => { pill.textContent = syncText(getSyncState()); });
   engine.on(() => {
     const b = document.getElementById('onair');
     if (b) b.hidden = !(engine.active && !(state.tab === 'live' && state.liveId));
@@ -539,11 +555,25 @@ async function editorView(id) {
     const current = (await db.poems.get(id)) || base;
     created = true;
     await db.poems.put({ ...current, title: t, stanzas, tuneId, tuneVolume: current.tuneVolume ?? 0.5, updatedAt: now(), dirty: 1 });
-    status.textContent = 'Saved';
+    status.textContent = 'Saved on this device';
     syncSoon();
   };
   const queue = () => { status.textContent = 'Saving…'; clearTimeout(timer); timer = setTimeout(save, 800); };
   for (const el of [title, body]) { el.addEventListener('input', queue); el.addEventListener('blur', save); }
+  const paintSynced = async () => {
+    if (timer) return;                       // still typing
+    const row = await db.poems.get(id);
+    if (!row) return;
+    const s = getSyncState();
+    status.textContent = !row.dirty ? 'Synced ✓' : !navigator.onLine ? 'Saved on this device, waiting for internet'
+      : s.state === 'syncing' ? 'Syncing…' : s.state === 'error' ? 'Saved on this device, will retry' : 'Saved on this device';
+  };
+  window.addEventListener('sync-state', paintSynced);
+  if (existing) paintSynced();
+  const uploads = uploadsPanel({
+    heading: 'Uploading',
+    match: (table, r) => (table === 'tunes' && r.id === tuneId) || ((table === 'captures' || table === 'bakes') && r.poemId === id),
+  });
   const countStanzas = () => { stanzaN.textContent = String(body.value.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).length); };
   countStanzas();
   body.addEventListener('input', countStanzas);
@@ -717,12 +747,12 @@ async function editorView(id) {
   const el = h('section', { class: 'view editor' },
     h('div', { class: 'toolbar' }, h('button', { class: 'btn small', onclick: back }, '← Poems'), h('span', { class: 'grow status', style: 'text-align:right' }, status), h('span', { class: 'menuwrap' }, more), h('button', { class: 'btn primary small', type: 'button', onclick: back }, 'Done')),
     h('div', { class: 'ed-grid' },
-      h('div', { class: 'ed-main' }, title, body, ghost),
+      h('div', { class: 'ed-main' }, uploads, title, body, ghost),
       side),
     h('div', { class: 'spacer', 'aria-hidden': 'true' }),
     fab);
   el._flush = save;
-  el._dispose = () => window.removeEventListener('resize', onResize);
+  el._dispose = () => { window.removeEventListener('resize', onResize); window.removeEventListener('sync-state', paintSynced); };
   await fillFiles();
   return el;
 }
@@ -737,6 +767,34 @@ async function freeSpace() {
     });
   }
   toast(`Freed ${n} file${n === 1 ? '' : 's'}. They are still in the cloud.`);
+}
+
+// Looks for published posts with a missing file, and files that belong to no item any more.
+async function checkFlow() {
+  if (!navigator.onLine) return toast('This needs internet.');
+  const box = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Checking…'));
+  const m = openModal(h('h3', {}, 'Online files'), box, h('button', { class: 'btn', type: 'button', onclick: () => m.close() }, 'Close'));
+  try {
+    const r = await checkFiles();
+    const size = r.leftovers.reduce((n, x) => n + x.bytes, 0);
+    const clean = h('button', { class: 'btn danger', type: 'button' }, 'Remove leftover files');
+    clean.onclick = async () => {
+      if (!confirm('Remove the files that belong to no item? This cannot be undone.')) return;
+      clean.disabled = true;
+      try { const out = await removeLeftovers(r.leftovers.map((x) => x.id)); toast(`Removed ${out.removed} file${out.removed === 1 ? '' : 's'}.`); m.close(); }
+      catch (e) { toast(e.message || String(e)); clean.disabled = false; }
+    };
+    box.replaceChildren(
+      r.broken.length
+        ? h('div', {}, h('p', { class: 'error' }, 'Published posts with a missing file (open each, replace the file and press Update):'),
+          h('ul', {}, r.broken.map((b) => h('li', {}, `${b.title || 'Untitled'}: ${b.missing.join(', ')}`))))
+        : h('p', {}, 'Every published post has its files ✓'),
+      r.leftovers.length
+        ? h('div', {}, h('p', {}, `${r.leftovers.length} deleted or unknown item${r.leftovers.length === 1 ? ' still has' : 's still have'} files (${fmtSize(size)}).`), clean)
+        : h('p', {}, 'No leftover files ✓'));
+  } catch (e) {
+    box.replaceChildren(h('p', { class: 'error' }, e.status === 404 ? 'Deploy the new Worker first, then try again.' : (e.message || String(e))));
+  }
 }
 
 // Once, after migration 008 is run: tell the server which posts have a drawn title card (the home page then
@@ -843,7 +901,9 @@ async function settingsView() {
       h('p', {}, syncText(s)),
       s.last ? h('p', { class: 'muted small' }, 'Last synced ' + fmtDate(s.last)) : null,
       s.error ? h('p', { class: 'error' }, 'Last error: ' + s.error) : null,
-      h('button', { class: 'btn', onclick: () => { toast('Syncing…'); syncNow(); } }, 'Sync now'));
+      h('button', { class: 'btn', onclick: () => { toast('Syncing…'); syncNow(); } }, 'Sync now'),
+      uploadsPanel(),
+      h('button', { class: 'btn', type: 'button', onclick: () => checkFlow() }, 'Check online files'));
   const storagePanel = h('div', { class: 'panel' }, h('h3', {}, 'Storage'),
       est ? h('p', {}, `This device: ${fmtSize(est.usage || 0)} used of ${fmtSize(est.quota || 0)}`) : h('p', { class: 'muted' }, 'This device: not available in this browser.'),
       h('progress', { max: 100, value: pct }),

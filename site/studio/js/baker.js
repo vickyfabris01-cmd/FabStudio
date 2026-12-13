@@ -4,8 +4,8 @@ import { db, uid, now } from './db.js';
 import { getBlob, syncSoon } from './sync.js';
 import { startCapture } from './recorder.js';
 import { BAKE_TUNE_VOLUME, loadRemix, Remix, rebake } from './mixer.js';
-import { createDraftFromBake, syncDraftFromBake, publishItemNow } from './publish.js';
-import { onPublishJobs, jobFor } from './publisher.js';
+import { createDraftFromBake, syncDraftFromBake } from './publish.js';
+import { uploadsPanel } from './transfers.js';
 import { h, fmtDur, fmtDate, extFor, toast, openModal } from './ui.js';
 import { LiveAudio, listInputs } from './live-audio.js';
 import { deck, listOutputs, canChooseOutput } from './console/deck.js';
@@ -117,7 +117,6 @@ export async function bakerView({ poemId, nav }) {
     const seek = h('input', { type: 'range', min: 0, max: Math.max(1, Math.round(take.duration || 1)), value: 0, step: 1, 'aria-label': 'Position', class: 'rd-seek' });
     const time = h('span', { class: 'muted small rd-time' }, `0:00 / ${fmtDur(take.duration)}`);
     const badge = h('span', { class: 'badge' });
-    const pubBtn = h('button', { class: 'btn primary small', type: 'button' }, 'Publish');
     // The baked audio of the draft, saved to this computer (to make a video from it elsewhere).
     const dlBtn = h('button', { class: 'btn small', type: 'button' }, 'Download');
     dlBtn.onclick = async () => {
@@ -144,31 +143,24 @@ export async function bakerView({ poemId, nav }) {
     playBtn.onclick = () => { if (takeAudio.paused) { deck.pause(); takeAudio.play().catch(() => toast('The browser did not start the audio.')); } else takeAudio.pause(); };
     seek.oninput = () => { takeAudio.currentTime = Number(seek.value); paintPos(); };
 
+    // Publishing needs a video and a tag too, so the next step is the item's own page in Studio.
+    const openBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => nav.open(take.itemId) }, 'Finish in Studio');
     const refresh = async () => {
       const row = await db.items.get(take.itemId);
-      const job = jobFor(take.itemId);
-      const busy = !!job && ['queued', 'running', 'waiting'].includes(job.state);
       const isPub = row?.status === 'published';
-      badge.textContent = isPub ? 'Published' : busy ? `${job.label || 'Publishing'} ${job.pct || 0}%` : 'Draft';
+      badge.textContent = isPub ? 'Published' : 'Draft';
       badge.dataset.status = isPub ? 'published' : 'draft';
-      pubBtn.hidden = isPub;
-      pubBtn.disabled = busy;
-      note.textContent = !busy && !isPub && job?.error ? job.error : '';
     };
-    pubBtn.onclick = async () => {
-      pubBtn.disabled = true; note.textContent = '';
-      try { await publishItemNow(take.itemId, take.title); } catch (e) { note.textContent = e.message || String(e); }
-      refresh();
-    };
-    offs.push(onPublishJobs((j) => { if (j.id === take.itemId) refresh(); }));
     const poll = setInterval(refresh, 3000); offs.push(() => clearInterval(poll));
     refresh();
+    const current = take;
+    const uploads = uploadsPanel({ match: (table, r) => (table === 'bakes' && r.id === current.bakeId) || (table === 'items' && r.id === current.itemId) });
 
     feed.replaceChildren(h('div', { class: 'bk-take' },
       h('div', { class: 'row' }, h('b', { class: 'bk-title grow' }, take.title), badge),
       h('div', { class: 'small muted' }, `Baked audio, ${fmtDur(take.duration)}. Saved as a draft in Studio.`),
       h('div', { class: 'row rd-row' }, playBtn, time, h('div', { class: 'grow' }, seek)),
-      h('div', { class: 'row' }, pubBtn, dlBtn), note));
+      h('div', { class: 'row' }, openBtn, dlBtn), uploads, note));
   }
 
   /* ----- recording: the soundcard's mixed sound, as it comes in ----- */

@@ -3,8 +3,10 @@
 // leave the page. Unpublishing and deleting need internet.
 import { sb } from '../../shared/supabase.js';
 import { db, now, BASE_FIELDS } from './db.js';
-import { syncSoon, syncAndWait } from './sync.js';
-import { unpublishItem, deleteItemFiles, fetchMedia, deleteMedia } from './api.js';
+import { syncSoon } from './sync.js';
+import { queueUnpublish, queueDelete, cancelOp, runOps, opText } from './ops.js';
+import { uploadsPanel } from './transfers.js';
+import { fetchMedia, deleteMedia } from './api.js';
 import { requestPublish, jobFor, isBusy, onPublishJobs, publishProblem, missingForPublish } from './publisher.js';
 import { thumbFromVideo, thumbFromYouTube } from './thumbs.js';
 import { pickThumbnail } from './thumb-picker.js';
@@ -68,7 +70,7 @@ function itemRow(o) {
     mime: o.mime, duration: o.duration, mediaKey: `items/${o.id}.${extFor(o.mime, o.name || '')}`, thumbKey: o.thumb ? `thumbs/${o.id}.jpg` : null,
     publicMediaKey: null, publicThumbKey: null, status: 'draft', publishedAt: null, commentsEnabled: true, reactionsEnabled: true,
     createdAt: t, updatedAt: t, dirty: 1, remote: 0, blob: o.blob, thumbBlob: o.thumb || undefined, mediaPending: 1, thumbPending: o.thumb ? 1 : 0,
-    thumbKind: o.thumb ? (o.thumbKind || 'video') : null, needsRepublish: 0, allowDownload: allowDownloadDefault(),
+    thumbKind: o.thumb ? (o.thumbKind || 'video') : null, needsRepublish: 0, allowDownload: allowDownloadDefault(), tagIds: [],
     ...(o.bakeId ? { bakeId: o.bakeId } : {}),
   };
 }
@@ -156,12 +158,13 @@ export const ytOnly = (r) => !!r.youtubeId && !r.mediaKey && !r.publicMediaKey;
 export async function linkYoutube(id, videoId) {
   const row = await db.items.get(id);
   if (!row) return 'That item is gone.';
-  await db.items.update(id, { youtubeId: videoId, updatedAt: now(), dirty: 1 });
+  await db.items.update(id, { youtubeId: videoId, updatedAt: now(), dirty: 1, ...(row.status === 'published' && !ytOnly(row) ? { needsRepublish: 1 } : {}) });
   syncSoon();
   return '';
 }
 export async function unlinkYoutube(id) {
-  await db.items.update(id, { youtubeId: null, updatedAt: now(), dirty: 1 });
+  const row = await db.items.get(id);
+  await db.items.update(id, { youtubeId: null, updatedAt: now(), dirty: 1, ...(row?.status === 'published' && !ytOnly(row) ? { needsRepublish: 1 } : {}) });
   syncSoon();
 }
 
@@ -336,55 +339,49 @@ async function copyLink(id) {
   try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch { toast(link); }
 }
 
-// Both return true when the thing was done, false when the person backed out.
-async function unpublishFlow(id) {
-  needNet();
-  if (!confirm('Unpublish? Listeners lose access. Reactions and comments are kept.')) return false;
-  await unpublishItem(id);
-  await db.items.update(id, { status: 'unpublished', publicMediaKey: null, publicThumbKey: null, publicAltKey: null, publicBgKey: null, needsRepublish: 0, updatedAt: now(), dirty: 1 });
-  await syncAndWait();
-  toast('Unpublished.');
-  return true;
-}
+// Unpublish and Delete are queued (ops.js): they wait for internet and retry until the server confirms.
+// Both return true when the job was taken, false when the person backed out.
+const offlineNote = () => (navigator.onLine ? '' : '\nYou are offline: it stays public until this device is online again.');
 
-// Removes one item (online files, reactions and comments too when it was saved online). ask=false skips the question
-// so several can be deleted after a single confirmation.
-async function removeItem(row) {
-  if (row.remote) {
-    await deleteItemFiles(row.id);
-    const { error } = await sb.from('published_items').delete().eq('id', row.id);
-    if (error) throw error;
-  }
-  await db.items.delete(row.id);
-  await db.uploads.delete(row.mediaKey);
-  await db.uploads.delete(row.thumbKey);
+async function unpublishFlow(id) {
+  if (!confirm('Unpublish? Listeners lose access. Reactions and comments are kept.' + offlineNote())) return false;
+  await queueUnpublish(id);
+  const row = await db.items.get(id);
+  toast(row?.op ? opText(row) : 'Unpublished.');
+  return true;
 }
 
 async function deleteFlow(id) {
   const row = await db.items.get(id);
   if (!row) return false;
   if (row.remote) {
-    needNet();
-    if (!confirm('Delete this item completely? Its files, reactions and comments are removed for good.')) return false;
+    const note = row.status === 'published' ? offlineNote() : '';
+    if (!confirm('Delete this item completely? Its files, reactions and comments are removed for good.' + note)) return false;
   } else if (!confirm('Delete this draft?')) return false;
-  await removeItem(row);
-  toast('Deleted.');
+  await queueDelete(id);
+  const left = await db.items.get(id);
+  toast(left ? opText(left) : 'Deleted.');
   return true;
 }
 
-// Several at once (Select, then Delete). Items that are publishing right now are left alone.
+// Several at once (Select, then Delete).
 async function deleteItemsFlow(ids) {
-  const rows = (await Promise.all(ids.map((id) => db.items.get(id)))).filter(Boolean);
-  const todo = rows.filter((r) => !isBusy(r.id));
-  const skipped = rows.length - todo.length;
-  if (!todo.length) { toast('Those are publishing right now. Try again when they are done.'); return false; }
-  if (todo.some((r) => r.remote)) needNet();
+  const todo = (await Promise.all(ids.map((id) => db.items.get(id)))).filter(Boolean);
+  if (!todo.length) return false;
   const online = todo.filter((r) => r.remote).length;
-  if (!confirm(`Delete ${todo.length} item${todo.length === 1 ? '' : 's'}?${online ? `\n${online} saved online: files, reactions and comments are removed for good.` : ''}${todo.length - online ? `\n${todo.length - online} draft${todo.length - online === 1 ? '' : 's'} on this device.` : ''}`)) return false;
-  let done = 0;
-  for (const r of todo) { try { await removeItem(r); done++; } catch (e) { toast(`Could not delete "${r.title || 'Untitled'}": ${e.message || e}`); } }
-  toast(`${done} deleted${skipped ? `, ${skipped} skipped (publishing)` : ''}.`);
-  return done > 0;
+  if (!confirm(`Delete ${todo.length} item${todo.length === 1 ? '' : 's'}?${online ? `\n${online} saved online: files, reactions and comments are removed for good.` : ''}${todo.length - online ? `\n${todo.length - online} draft${todo.length - online === 1 ? '' : 's'} on this device.` : ''}${todo.some((r) => r.status === 'published') ? offlineNote() : ''}`)) return false;
+  for (const r of todo) await queueDelete(r.id);
+  const left = (await Promise.all(todo.map((r) => db.items.get(r.id)))).filter(Boolean).length;
+  toast(left ? `${todo.length - left} deleted, ${left} waiting.` : `${todo.length} deleted.`);
+  return true;
+}
+
+// The buttons for a job that is waiting.
+function opButtons(r) {
+  return [
+    h('button', { class: 'btn small', type: 'button', onclick: (e) => { e.stopPropagation(); runOps(); } }, 'Retry'),
+    r.opTried ? null : h('button', { class: 'btn small', type: 'button', onclick: async (e) => { e.stopPropagation(); await cancelOp(r.id); } }, 'Cancel'),
+  ];
 }
 
 /* ---------- views, reactions and comments (read only here) ---------- */
@@ -486,14 +483,15 @@ export async function publishListView(nav) {
     const thumb = r.thumbBlob ? withUrl(r.thumbBlob, h('img', { class: 'thumb', alt: '' }))
       : ytOnly(r) && r.publicThumbKey ? h('img', { class: 'thumb', alt: '', src: publicUrl(r.publicThumbKey) }) : h('div', { class: 'thumb ph' });
     const job = isBusy(r.id) ? jobFor(r.id) : null;
-    const failed = jobFor(r.id)?.state === 'error';
-    const line = h('div', { class: (failed ? 'sub error' : 'sub') + (r.status === 'published' && !failed ? ' ok' : '') },
-      job ? job.label : failed ? 'Publishing failed. Open it to see why.' : statusText(r));
+    const failed = !r.op && !job && (jobFor(r.id)?.state === 'error' || !!r.publishError);
+    const line = h('div', { class: (failed || r.opError ? 'sub error' : 'sub') + (r.status === 'published' && !failed && !r.op ? ' ok' : '') },
+      r.op ? opText(r) : job ? job.label : failed ? 'Publishing failed. Open it to see why.' : statusText(r));
     lines.set(r.id, line);
-    if (!job && !failed) agos.push(() => { line.textContent = statusText(r); });
+    if (!job && !failed && !r.op) agos.push(() => { line.textContent = statusText(r); });
 
     let end;
     if (picked.on) end = null;                       // while selecting, a tap only ticks
+    else if (r.op) end = h('div', { class: 'row' }, opButtons(r));
     else if (job) {
       end = h('span', { class: 'badge', style: 'color:var(--accent);border-color:var(--accent)' }, job.pct + '%');
       ends.set(r.id, end);
@@ -556,7 +554,7 @@ export async function publishListView(nav) {
   const el = h('section', { class: 'view' },
     h('div', { class: 'toolbar' }, h('h2', {}, 'Posts'),
       h('div', { class: 'row' }, live, h('button', { class: 'btn primary', onclick: () => nav.bake() }, 'Bake'))),
-    filters, tagNote, selBar.el, list, upload);
+    filters, tagNote, uploadsPanel({ match: (table) => table === 'items' }), selBar.el, list, upload);
   untaggedNote(tagNote, all, nav);
 
   if (navigator.onLine && stats.size) {
@@ -577,7 +575,9 @@ export async function publishListView(nav) {
     const line = lines.get(job.id);
     if (line) line.textContent = job.label;
   });
-  el._dispose = () => { clearInterval(clock); off(); };
+  const onOps = () => { if (el.isConnected) nav.refresh(); };
+  window.addEventListener('ops-changed', onOps);
+  el._dispose = () => { clearInterval(clock); off(); window.removeEventListener('ops-changed', onOps); };
   return el;
 }
 
@@ -672,7 +672,7 @@ export async function itemView(id, nav, prefill = {}) {
           publicMediaKey: null, publicThumbKey: null, status: 'draft', publishedAt: null,
           commentsEnabled: comments.checked, reactionsEnabled: reactions.checked,
           createdAt: t, updatedAt: t, dirty: 1, remote: 0, blob: src.blob, thumbBlob: thumb || undefined, mediaPending: 1, thumbPending: thumb ? 1 : 0,
-          thumbKind: thumb ? thumbKind : null, needsRepublish: 0, allowDownload: allowDl.checked, ...alt,
+          thumbKind: thumb ? thumbKind : null, needsRepublish: 0, allowDownload: allowDl.checked, tagIds: [], ...alt,
         });
         syncSoon();
         toast('Draft saved. It uploads when you are online.');
@@ -931,6 +931,7 @@ async function existingView(first, nav) {
 
   /* publishing progress (it carries on if you leave the page) */
   const progressSlot = h('div', {});
+  const uploads = uploadsPanel({ match: (table, r) => table === 'items' && r.id === id });
   let job = jobFor(id);
   let busy = isBusy(id);
   const pLabel = h('span', { class: 'grow' }, job?.label || '');
@@ -945,7 +946,7 @@ async function existingView(first, nav) {
     put(progressSlot,
       busy ? h('div', { class: 'panel' }, h('h3', {}, 'Publishing'), h('div', { class: 'row' }, pLabel, pPct), pBar,
         h('p', { class: 'muted small' }, 'This keeps going in the background. You can leave this page.')) : null,
-      !busy && job?.state === 'error' ? h('p', { class: 'error' }, 'Publishing failed: ' + job.error) : null);
+      !busy && !item.op && (job?.state === 'error' || item.publishError) ? h('p', { class: 'error' }, 'Publishing failed: ' + (item.publishError || job.error)) : null);
   }
 
   /* the two screens: audio on the left, video on the right, the same size. A version not made yet is greyed out. */
@@ -1001,7 +1002,7 @@ async function existingView(first, nav) {
       exclude: others.map((x) => x.youtubeId),
       onPick: (v) => runVersion(async () => {
         const problem = await linkYoutube(id, v.id);
-        if (!problem) toast('Link saved. Listeners get a Watch on YouTube button.');
+        if (!problem) toast(published() ? 'Link saved. Press Update to put it on the public page.' : 'Link saved. Listeners get a Watch on YouTube button.');
         return problem;
       }),
     });
@@ -1163,6 +1164,11 @@ async function existingView(first, nav) {
       h('ul', { class: 'ready-list' }, rows.map(([l, ok]) => h('li', { class: ok ? 'ok' : ok === false ? 'no' : '' }, h('span', { 'aria-hidden': 'true' }, ok ? '✓' : ok === false ? '✗' : '…'), ' ', l))));
   }
   function paintActions() {
+    if (item.op) {
+      put(actions, h('h3', {}, 'Publishing'), h('p', { class: item.opError ? 'error' : 'muted' }, opText(item)), h('div', { class: 'row' }, opButtons(item)));
+      put(danger);
+      return;
+    }
     const go = async () => {
       item = await db.items.get(id);
       const missing = publishProblem(item);
@@ -1191,9 +1197,8 @@ async function existingView(first, nav) {
       youtubeRow(),
       readiness(),
       published() && item.needsRepublish ? h('p', { class: 'muted small' }, 'Something changed (thumbnail or a version). Update to show it on the public page.') : null,
-      !busy && (item.mediaPending || item.thumbPending || item.altPending || item.bgPending) ? h('p', { class: 'muted small' }, 'Files are waiting to upload.') : null,
       busy ? null : h('div', { class: 'stack' }, buttons));
-    put(danger, busy ? null : h('button', { class: 'btn small danger', type: 'button', onclick: guarded(async () => { if (await deleteFlow(id)) nav.back(); }) }, 'Delete this item'));
+    put(danger, h('button', { class: 'btn small danger', type: 'button', onclick: guarded(async () => { if (await deleteFlow(id)) nav.back(); }) }, 'Delete this item'));
   }
 
   /* put the page together */
@@ -1216,14 +1221,22 @@ async function existingView(first, nav) {
     put(root, toolbar,
       h('div', { class: 'ip-grid' },
         h('div', { class: 'ip-main' }, titleBox, status, screensBox, descBox, published() ? statRow : null, tagsBox),
-        h('div', { class: 'ip-side' }, progressSlot, actions, commentsBox, sceneBox, danger)));
+        h('div', { class: 'ip-side' }, progressSlot, uploads, actions, commentsBox, sceneBox, danger)));
   } else {
     put(root,
       toolbar,
       titleBox, status, screensBox, descBox,
       published() ? statRow : null,
-      progressSlot, tagsBox, sceneBox, actions, danger, commentsBox);
+      progressSlot, uploads, tagsBox, sceneBox, actions, danger, commentsBox);
   }
+
+  // an unpublish or delete that finished (or changed) while this page is open
+  const onOps = async () => {
+    if (!root.isConnected) return;
+    if (await db.items.get(id)) nav.refresh(); else nav.back();
+  };
+  window.addEventListener('ops-changed', onOps);
+  disposers.push(() => window.removeEventListener('ops-changed', onOps));
 
   disposers.push(onPublishJobs((j) => {
     if (j.id !== id || !root.isConnected) return;

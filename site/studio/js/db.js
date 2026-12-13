@@ -23,7 +23,7 @@ db.version(2).stores({
 // that is listed in baseline.slots. Nothing else in the app has to know about it. It is local only (never synced),
 // and it is cleared when the item is published again, unpublished, or the changes are undone.
 const BASE_FIELDS = ['kind', 'mime', 'duration', 'mediaKey', 'publicMediaKey', 'thumbKey', 'publicThumbKey', 'thumbKind', 'thumbVariant',
-  'altKey', 'publicAltKey', 'altMime', 'altDuration', 'bgKey', 'publicBgKey', 'scene', 'lyrics', 'lyricsDraft', 'showLyrics', 'youtubeId'];
+  'altKey', 'publicAltKey', 'altMime', 'altDuration', 'bgKey', 'publicBgKey', 'scene', 'lyrics', 'lyricsDraft', 'showLyrics', 'youtubeId', 'lyricsAvailable'];
 const SLOT_BLOBS = ['blob', 'thumbBlob', 'altBlob', 'bgBlob'];
 export { BASE_FIELDS };
 db.items.hook('updating', (mods, _key, obj) => {
