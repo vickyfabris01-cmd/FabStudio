@@ -10,7 +10,7 @@ import { h, fmtDur, fmtDate, extFor, toast, openModal } from './ui.js';
 import { LiveAudio, listInputs } from './live-audio.js';
 import { deck, listOutputs, canChooseOutput } from './console/deck.js';
 import { sourceControl, source } from './console/source.js';
-import { downloadName, extOf } from '../../shared/dl-name.js';
+import { saveAudio } from './download.js';
 import { readingPane } from './console/reading.js';
 import { engine } from './live-engine.js';
 
@@ -123,10 +123,7 @@ export async function bakerView({ poemId, nav }) {
       const row = await db.items.get(take.itemId);
       const blob = row?.blob || take.blob;
       if (!blob) return toast('The baked audio is not on this device.');
-      const url = URL.createObjectURL(blob);
-      const a = h('a', { href: url, download: downloadName(take.title, extOf({ key: row?.mediaKey || '', mime: row?.mime || blob.type })) });
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      await saveAudio(blob, take.title, { key: row?.mediaKey || '', mime: row?.mime || '' });
     };
     const note = h('p', { class: 'small error bk-note' });
     takeUrl = URL.createObjectURL(take.blob);

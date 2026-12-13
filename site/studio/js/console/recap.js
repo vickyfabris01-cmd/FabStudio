@@ -11,8 +11,7 @@ import { db } from '../db.js';
 import { sb } from '../../../shared/supabase.js';
 import { getBlob } from '../sync.js';
 import { h, toast, probeDuration, eyeIcon, loveIcon } from '../ui.js';
-import { toM4a } from '../audio-encode.js';
-import { downloadName, extOf } from '../../../shared/dl-name.js';
+import { saveAudio } from '../download.js';
 import { indexWebm, cutWebm, frameSizes } from './webm-cut.js';
 
 const C = { accent: '#86c4ad', pick: '#4f8a75', rec: '#e5736a', line: '#2e2a3a', muted: '#9a93a8', text: '#ebe5d8', bg: '#14121a' };
@@ -198,13 +197,6 @@ export async function recapPane(opts) {
 
   /* ----- downloading: one segment, several joined ones, or the whole recording. Nothing is published. ----- */
   const msg = h('p', { class: 'small rc-msg' });
-  const saveFile = (blob, title, ext) => {
-    const url = URL.createObjectURL(blob);
-    const a = h('a', { href: url, download: downloadName(title, ext) });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  };
-  const recordingExt = () => extOf({ key: cap?.r2Key || '', mime: st.blob?.type || cap?.mime || '' });
   // ranges: [[startSecond, endSecond], ...] cut out of the recording and joined in order. Returns true when the file was saved.
   async function downloadRanges(title, ranges, what) {
     if (st.busy) return false;
@@ -215,18 +207,16 @@ export async function recapPane(opts) {
       st.index ||= await indexWebm(st.blob);
       const cut = cutWebm(st.index, ranges.map(([a, b]) => [a * 1000, b * 1000]));
       if (!(await probeDuration(cut.blob))) throw new Error('The cut did not produce playable audio.');
-      let blob = cut.blob; let ext = 'webm';
-      try { const m = await toM4a(blob); if (m) { blob = m.blob; ext = 'm4a'; } } catch (e) { console.warn('Kept the original audio format', e); }
-      saveFile(blob, title, ext);
-      msg.textContent = `${what} saved to your downloads (${clock(cut.durationMs / 1000)}).`;
+      const saved = await saveAudio(cut.blob, title, { mime: 'audio/webm' });
+      msg.textContent = saved ? `${what} saved to your downloads (${clock(cut.durationMs / 1000)}).` : '';
       st.busy = false; paintSegs(true);
       return true;
     } catch (e) { msg.className = 'small error rc-msg'; msg.textContent = e.message || String(e); st.busy = false; paintSegs(true); return false; }
   }
-  whole.onclick = () => {
+  whole.onclick = async () => {
     if (!st.blob) return toast('The recording is not on this device.');
-    saveFile(st.blob, `${liveTitle()} · recording`, recordingExt());
-    msg.className = 'small rc-msg'; msg.textContent = `The whole recording (${clock(total)}) is saved to your downloads.`;
+    const saved = await saveAudio(st.blob, `${liveTitle()} · recording`, { key: cap?.r2Key || '', mime: cap?.mime || '' });
+    msg.className = 'small rc-msg'; msg.textContent = saved ? `The whole recording (${clock(total)}) is saved to your downloads.` : '';
   };
 
   /* ----- the segment list ----- */

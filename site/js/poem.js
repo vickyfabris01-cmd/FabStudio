@@ -584,8 +584,10 @@ export async function mount(page) {
   // Download: choose Audio or Video. The Worker sends the file with a Content-Disposition, so the browser saves it
   // under the name we give. A version that does not exist yet shows greyed out. The Studio can switch downloads off per item.
   function openDownload() {
-    const close = () => { document.removeEventListener('keydown', onKey); wrap.remove(); };
+    const close = () => { document.removeEventListener('keydown', onKey); wrap.remove(); ctl.abort(); if (made) setTimeout(() => URL.revokeObjectURL(made), 60000); };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const ctl = new AbortController();   // closing the window stops a conversion
+    let made = null;                     // the MP3, once it is ready
     const fileOf = (key) => {
       const name = downloadName(item.title, extOf({ key }));
       const url = data.mediaUrl(key);
@@ -597,20 +599,50 @@ export async function mount(page) {
       return h('a', { class: 'btn-go dl-opt', href: f.href, download: f.name, onclick: () => setTimeout(close, 400) },
         label, h('small', {}, extOf({ key }).toUpperCase()));
     };
+    const save = (href, name) => { const a = h('a', { href, download: name }); document.body.append(a); a.click(); a.remove(); };
+    // Audio is always offered as MP3. A file that is not one is fetched and converted on this device first.
+    let busy = null;
+    const audioNote = h('small', {}, 'MP3');
+    const status = h('p', { class: 'muted small', role: 'status' });
+    const makeMp3 = () => (busy ||= (async () => {
+      const original = fileOf(audioKey);
+      const name = downloadName(item.title, 'mp3');
+      try {
+        audioNote.textContent = 'Getting the file…';
+        const res = await fetch(data.mediaUrl(audioKey), { signal: ctl.signal });
+        if (!res.ok) throw new Error('not found');
+        const blob = await res.blob();
+        const { toMp3 } = await import('../shared/mp3.js');
+        const mp3 = await toMp3(blob, { signal: ctl.signal, onProgress: (p) => { audioNote.textContent = `Making MP3 ${Math.round(p * 100)}%`; } });
+        made = URL.createObjectURL(mp3);
+        save(made, name);
+        audioNote.textContent = 'MP3 saved ✓';
+        status.textContent = 'Nothing saved? Tap Audio again.';
+        return true;
+      } catch (e) {
+        if (ctl.signal.aborted) return false;
+        audioNote.textContent = 'MP3';
+        const ext = extOf({ key: audioKey }).toUpperCase();
+        status.replaceChildren('The MP3 could not be made here. ', h('a', { href: original.href, download: original.name }, `Download the ${ext} file instead`), '.');
+        busy = null;
+        return false;
+      }
+    })());
+    const audioOpt = !audioKey || extOf({ key: audioKey }) === 'mp3' ? opt('Audio', audioKey)
+      : h('button', { class: 'btn-go dl-opt', type: 'button', onclick: () => { if (made) save(made, downloadName(item.title, 'mp3')); else makeMp3(); } }, 'Audio', audioNote);
     // both files: the browser is asked for one, then the other (it may ask once to allow several downloads)
     const bothOpt = audioKey && videoKey ? h('button', { class: 'btn-go dl-opt', type: 'button', onclick: () => {
-      [audioKey, videoKey].forEach((key, i) => setTimeout(() => {
-        const f = fileOf(key);
-        const a = h('a', { href: f.href, download: f.name });
-        document.body.append(a); a.click(); a.remove();
-      }, i * 700));
-      setTimeout(close, 1500);
+      const video = fileOf(videoKey);
+      save(video.href, video.name);
+      if (extOf({ key: audioKey }) === 'mp3') { const a = fileOf(audioKey); setTimeout(() => save(a.href, a.name), 700); setTimeout(close, 1500); }
+      else if (made) setTimeout(() => save(made, downloadName(item.title, 'mp3')), 700);
+      else makeMp3();   // the window stays open until the MP3 is ready
     } }, 'Both', h('small', {}, 'Audio and video')) : null;
     const wrap = h('div', { class: 'invite', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Download', onclick: (e) => { if (e.target === wrap) close(); } },
       h('div', { class: 'invite-box' },
         h('button', { class: 'invite-x', type: 'button', 'aria-label': 'Close', onclick: close }, '×'),
         h('h2', {}, 'Download'),
-        h('div', { class: 'dl-opts' }, opt('Audio', audioKey), opt('Video', videoKey), bothOpt)));
+        h('div', { class: 'dl-opts' }, audioOpt, opt('Video', videoKey), bothOpt), status));
     document.addEventListener('keydown', onKey);
     document.body.append(wrap);
   }

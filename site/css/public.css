@@ -224,6 +224,7 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.6); }
 .stage.scened::after { display: none; }
 .dl-opts { display: flex; flex-direction: column; gap: .6rem; margin-top: .8rem; }
 .dl-opt { display: flex; justify-content: space-between; align-items: center; gap: 1rem; text-decoration: none; }
+button.dl-opt:not(.off) { font: inherit; font-weight: 600; border: 0; cursor: pointer; }
 .dl-opt small { font-weight: 400; opacity: .8; }
 .dl-opt.off { background: var(--surface); color: var(--muted); border: 1px dashed var(--line); cursor: not-allowed; }
 

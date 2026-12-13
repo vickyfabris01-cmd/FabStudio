@@ -12,6 +12,7 @@ import { thumbFromVideo, thumbFromYouTube } from './thumbs.js';
 import { pickThumbnail } from './thumb-picker.js';
 import { createSelection, selectBar, tickBox } from './select.js';
 import { downloadName, extOf } from '../../shared/dl-name.js';
+import { saveAudio, saveBlob } from './download.js';
 import { extractAudio } from './mp4-audio.js';
 import { scenePanel } from './scene-panel.js';
 import { publicUrl, pickYouTubeVideo, youtubeStudioUrl, youtubeThumbUrl } from './youtube.js';
@@ -323,14 +324,16 @@ async function downloadItem(id, alt = false) {
     blob = await fetchMedia(key);
     await db.items.update(id, alt ? { altBlob: blob } : { blob });
   }
-  const name = downloadName(row.title, extOf({ key, mime: alt ? row.altMime : row.mime }));
-  const url = URL.createObjectURL(blob);
-  const a = h('a', { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-  toast('Downloading ' + name);
+  const mime = alt ? row.altMime : row.mime;
+  // the audio version of a video is its second file; everything else that is not a video is audio already
+  const audio = alt ? row.kind === 'video' : row.kind !== 'video';
+  let name;
+  if (audio) name = await saveAudio(blob, row.title, { key, mime });
+  else {
+    name = downloadName(row.title, extOf({ key, mime }));
+    saveBlob(blob, name);
+  }
+  if (name) toast('Downloading ' + name);
   return false;   // nothing in the list changed
 }
 
