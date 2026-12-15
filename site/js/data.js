@@ -17,7 +17,18 @@ async function withYouTube(build) {
   try { return await must(build((q) => q.or(HAS_MEDIA))); }
   catch { return await must(build((q) => q.not('public_media_key', 'is', null))); }
 }
-export const listItems = () => withYouTube((media) => media(sbp.from('items_public').select('*')).order('published_at', { ascending: false }).limit(120));
+// The poems. Reels (migration 022) are left out here, so the feed, search and suggestions never show them. Before that
+// migration there is no is_reel column, and the list is read without the filter.
+const newestFirst = (q) => q.order('published_at', { ascending: false }).limit(120);
+export async function listItems() {
+  try { return await withYouTube((media) => newestFirst(media(sbp.from('items_public').select('*').not('is_reel', 'is', true)))); }
+  catch { return withYouTube((media) => newestFirst(media(sbp.from('items_public').select('*')))); }
+}
+// The reels, newest first. Empty when there are none or migration 022 has not been run.
+export async function listReels() {
+  try { return await must(sbp.from('items_public').select('*').eq('is_reel', true).not('public_media_key', 'is', null).order('published_at', { ascending: false }).limit(200)); }
+  catch { return []; }
+}
 
 // The pictures for the home page hero (slot 1 to 7). Empty when none were uploaded or migration 008 is not run yet.
 export const listHero = async () => { try { return await must(sbp.from('hero_images').select('slot,key,updated_at').order('slot')); } catch { return []; } };
@@ -86,6 +97,7 @@ export const myReactionsList = (limit = 50) => must(sbp.rpc('my_reactions', { p_
 // with no account gets newest first. Both calls fail quietly (null), so a page without the migration still works.
 async function rpcRows(name, params) { try { const r = await must(sbp.rpc(name, params)); return Array.isArray(r) ? r : []; } catch { return null; } }
 export const feedRanked = (limit = 60) => rpcRows('suggest_feed', { p_limit: limit });
+export const reelsRanked = (limit = 200) => rpcRows('suggest_reels', { p_limit: limit });
 export const relatedRanked = (id) => rpcRows('suggest_related', { p_item: id });
 
 // ---- smart search (migration 016)

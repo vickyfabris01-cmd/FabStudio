@@ -25,6 +25,7 @@
         '<section class="more sidefeed"><div class="sk sk-line" style="width:9rem;height:1.1rem;margin:.6rem 0 .2rem"></div><div class="pgrid">' + api.cards(3) + '</div></section>' +
         '</div>';
     },
+    reel: function () { return '<div style="height:100%;background:#000" aria-hidden="true"></div>'; },
     search: function () { return '<div class="sk sk-field" aria-hidden="true"></div>'; },
     profile: function () {
       return '<div class="sk-profile" aria-hidden="true"><div class="sk sk-avatar"></div>' + line('11rem', '1.6rem') + line('15rem', '.8rem') +
@@ -43,6 +44,7 @@
       main.setAttribute('data-boot', '');
       if (p === '/' || p === '') { main.className = 'wrap wide'; main.innerHTML = api.home(); }
       else if (/^\/p\/[0-9a-f-]{36}\/?$/i.test(p) || /^\/poem\/?$/.test(p)) { main.className = 'wrap'; main.id = 'poem'; main.innerHTML = api.poem(); }
+      else if (/^\/r\/[0-9a-f-]{36}\/?$/i.test(p)) { main.className = 'reels'; main.style.cssText = 'position:fixed;inset:0;background:#000'; main.innerHTML = api.reel(); }
       else if (/^\/search\/?$/.test(p)) { main.className = 'wrap wide'; main.innerHTML = api.search(); }
       else if (/^\/profile\/?$/.test(p)) { main.className = 'wrap profile pf'; main.innerHTML = api.profile(); }
       else if (/^\/(policies|about)\/?$/.test(p)) { main.className = 'wrap prose'; main.innerHTML = api.text(); }

@@ -1,4 +1,4 @@
-// Choosing a thumbnail, wherever something is published. Every thumbnail is a 16:9 card. Three ways to get one:
+// Choosing a thumbnail, wherever something is published. Every thumbnail is a 16:9 card (9:16 for a reel: portrait). Three ways to get one:
 //   - Video frame: pick any moment of the item's video version (the first choice whenever there is a video).
 //   - Image: your own picture. Drag to move it; pinch (or scroll, or the + and - buttons) to zoom. Cropped to 16:9.
 //     With guides on (the home page hero), dashed boxes show what laptops and phones will really see of the picture.
@@ -17,7 +17,7 @@ const chooseImage = () => new Promise((resolve) => {
 // Opens the picker. Resolves with { blob, kind: 'video' | 'image' | 'youtube' } or null if it was cancelled.
 // current: the thumbnail now in use (a Blob), shown first. video: the video version (a Blob), when there is one.
 // youtubeId: the linked YouTube video, when there is one.
-export function pickThumbnail({ video = null, youtubeId = null, current = null, imageOnly = false, heading = 'Thumbnail', guides = false } = {}) {
+export function pickThumbnail({ video = null, youtubeId = null, current = null, imageOnly = false, heading = 'Thumbnail', guides = false, portrait = false } = {}) {
   return new Promise((resolve) => {
     let mode = 'image';
     const results = { image: null, video: null, youtube: null };   // what "Use" returns, per way of getting the thumbnail
@@ -25,7 +25,7 @@ export function pickThumbnail({ video = null, youtubeId = null, current = null, 
     let busy = 0;
 
     const img = h('img', { class: 'tp-preview', alt: 'Thumbnail preview' });
-    const canvas = h('canvas', { class: 'tp-preview', width: 640, height: 360, hidden: true, 'aria-label': 'Drag to move the picture, pinch to zoom' });
+    const canvas = h('canvas', { class: 'tp-preview', width: portrait ? 360 : 640, height: portrait ? 640 : 360, hidden: true, 'aria-label': 'Drag to move the picture, pinch to zoom' });
     // Dashed boxes for the hero: the card shows the picture cropped to its own shape (about 3.6:1 on a laptop, 1.2:1 on a phone).
     const empty = h('div', { class: 'tp-empty', hidden: true }, 'Choose an image and it shows here. Then drag it to place it.');
     const guideBox = h('div', { class: 'tp-guides', hidden: true, 'aria-hidden': 'true' },
@@ -45,14 +45,14 @@ export function pickThumbnail({ video = null, youtubeId = null, current = null, 
     const ytBtn = h('button', { class: 'btn', type: 'button' }, 'Get it again');
     const makeYt = () => work(async (my) => {
       ytBtn.disabled = true;
-      try { const blob = await thumbFromYouTube(youtubeId); if (my === busy) setResult({ blob, kind: 'youtube' }); }
+      try { const blob = await thumbFromYouTube(youtubeId, { portrait }); if (my === busy) setResult({ blob, kind: 'youtube' }); }
       finally { ytBtn.disabled = false; }
     });
     ytBtn.onclick = makeYt;
     const ytPane = h('div', { class: 'tp-pane' }, ytBtn, h('span', { class: 'muted small' }, `The picture of youtu.be/${youtubeId || ''}.`));
 
     /* your own image: drag to move, pinch / scroll / + - to zoom */
-    const CW = 640; const CH = 360; const MAX_ZOOM = 4;
+    const CW = portrait ? 360 : 640; const CH = portrait ? 640 : 360; const MAX_ZOOM = 4;
     const clampZ = (z) => Math.max(1, Math.min(MAX_ZOOM, z));
     const hint = h('span', { class: 'muted small grow' }, 'Drag to move. Pinch or scroll to zoom.');
     const zoomOut = h('button', { class: 'btn small', type: 'button', 'aria-label': 'Zoom out' }, '−');
@@ -63,7 +63,7 @@ export function pickThumbnail({ video = null, youtubeId = null, current = null, 
       ctx.fillStyle = '#14121a'; ctx.fillRect(0, 0, CW, CH);
       drawCover(ctx, bmp, bmp.width, bmp.height, CW, CH, zoom, ox, oy);
     };
-    const commitImg = () => work(async (my) => { const blob = await thumbFromBitmap(bmp, { zoom, ox, oy }); if (my === busy) { results.image = { blob, kind: 'image' }; if (mode === 'image') useBtn.disabled = false; } });
+    const commitImg = () => work(async (my) => { const blob = await thumbFromBitmap(bmp, { zoom, ox, oy, portrait }); if (my === busy) { results.image = { blob, kind: 'image' }; if (mode === 'image') useBtn.disabled = false; } });
     // The picture sits at an offset (in canvas pixels, from the centre); ox and oy are that offset as a share of the spare room.
     const geom = (z) => {
       const base = Math.max(CW / bmp.width, CH / bmp.height) * Math.max(1, z);
@@ -164,7 +164,7 @@ export function pickThumbnail({ video = null, youtubeId = null, current = null, 
       probe.src = u;
     }
     at.oninput = () => { atText.textContent = fmtDur(Number(at.value)); };
-    at.onchange = () => work(async (my) => { const blob = await thumbFromVideo(video, Number(at.value)); if (my === busy) setResult({ blob, kind: 'video' }); });
+    at.onchange = () => work(async (my) => { const blob = await thumbFromVideo(video, Number(at.value), { portrait }); if (my === busy) setResult({ blob, kind: 'video' }); });
     const videoPane = h('div', { class: 'tp-pane' }, h('div', { class: 'grow' }, at), atText);
 
     /* modes */
@@ -186,7 +186,7 @@ export function pickThumbnail({ video = null, youtubeId = null, current = null, 
     }
 
     const cancel = h('button', { class: 'btn', type: 'button' }, 'Cancel');
-    const m = openModal(h('h3', {}, heading), h('div', { class: 'tp-frame' }, img, canvas, empty, guideBox), h('div', { class: 'row c-tabs' }, tabBtns), panes, guideNote,
+    const m = openModal(h('h3', {}, heading), h('div', { class: 'tp-frame' + (portrait ? ' portrait' : '') }, img, canvas, empty, guideBox), h('div', { class: 'row c-tabs' }, tabBtns), panes, guideNote,
       h('div', { class: 'row tp-foot' }, h('span', { class: 'grow' }), cancel, useBtn));
     let done = false;
     const finish = (r) => { if (done) return; done = true; m.close(); resolve(r); };

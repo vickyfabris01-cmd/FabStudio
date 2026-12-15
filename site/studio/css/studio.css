@@ -706,3 +706,8 @@ details.acc > :not(summary) { margin-bottom: .6rem; }
   .perf-cols { grid-template-columns: 1fr; }
 }
 @media (min-width: 900px) { .morebtn { display: none !important; } }
+
+/* reels: portrait screens and thumbnails */
+.screens.reel, .item-wide .screens.reel { grid-template-columns: minmax(0, 320px); justify-content: center; }
+.screens.reel .cover { aspect-ratio: 9 / 16; }
+.tp-frame.portrait { aspect-ratio: 9 / 16; width: min(220px, 100%); margin-left: auto; margin-right: auto; }

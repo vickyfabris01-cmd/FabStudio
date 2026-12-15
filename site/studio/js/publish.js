@@ -38,8 +38,28 @@ const pickFile = (accept) => new Promise((resolve) => {
   input.click();
 });
 
-// Returns an error message, or '' when the file is fine.
+// A reel must be taller than it is wide. A file this browser cannot open counts as not portrait.
+function isPortrait(file) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    const done = (ok) => { clearTimeout(timer); URL.revokeObjectURL(url); resolve(ok); };
+    const timer = setTimeout(() => done(false), 15000);
+    v.preload = 'metadata';
+    v.onloadedmetadata = () => done(v.videoHeight > v.videoWidth);
+    v.onerror = () => done(false);
+    v.src = url;
+  });
+}
+const REEL_BIG_MB = 30;   // above this a reel costs viewers a lot of data, so Studio says so
+
+// Returns an error message, or '' when the file is fine. kind: 'audio', 'video' or 'reel' (a portrait video).
 export async function checkSource(file, kind) {
+  if (kind === 'reel') {
+    const problem = await checkSource(file, 'video');
+    if (problem) return problem;
+    return (await isPortrait(file)) ? '' : 'A reel must be a portrait video (taller than it is wide) that this device can play.';
+  }
   const ext = extFor(file.type, file.name);
   if (kind === 'video') {
     if (ext !== 'mp4') return 'Videos must be MP4 (H.264).';
@@ -132,7 +152,7 @@ export async function frameIfNoThumb(id, video) {
   const row = await db.items.get(id);
   if (!row || row.thumbKey || !video) return;
   let blob;
-  try { blob = await thumbFromVideo(video); } catch { return; }   // Edit thumbnail is still there
+  try { blob = await thumbFromVideo(video, undefined, { portrait: !!row.isReel }); } catch { return; }   // Edit thumbnail is still there
   await db.items.update(id, {
     thumbKey: `thumbs/${id}.jpg`, thumbBlob: blob, thumbPending: 1, thumbKind: 'video',
     updatedAt: now(), dirty: 1, ...(row.status === 'published' ? { needsRepublish: 1 } : {}),
@@ -204,7 +224,7 @@ export async function replaceMainFile(id, file) {
   const row = await db.items.get(id);
   if (!row) return 'That item is gone.';
   if (ytOnly(row)) return 'This post plays from YouTube. Upload an audio file instead.';
-  const problem = await checkSource(file, row.kind === 'video' ? 'video' : 'audio');
+  const problem = await checkSource(file, row.isReel ? 'reel' : row.kind === 'video' ? 'video' : 'audio');
   if (problem) return problem;
   const ext = extFor(file.type, file.name);
   const key = `items/${id}.${ext}`;
@@ -282,20 +302,23 @@ export async function makeAudioVersion(id) {
 }
 
 // An uploaded audio or video file is saved as a draft first.
-export async function createDraftFromFile(kind, file) {
-  const problem = await checkSource(file, kind);
+export async function createDraftFromFile(type, file) {
+  const problem = await checkSource(file, type);
   if (problem) throw new Error(problem);
+  const reel = type === 'reel';             // a reel is a video item with isReel on, and no audio version
+  const kind = reel ? 'video' : type;
   const duration = await probeDuration(file);
   const title = file.name.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim() || 'Untitled';
   // a video gives its own thumbnail (a frame near the start); an audio file has none until its video is added
   let thumb = null;
-  if (kind === 'video') { try { thumb = await thumbFromVideo(file); } catch { thumb = null; } }
+  if (kind === 'video') { try { thumb = await thumbFromVideo(file, undefined, { portrait: reel }); } catch { thumb = null; } }
   const thumbKind = 'video';
   const id = crypto.randomUUID();
   const mime = file.type || (kind === 'video' ? 'video/mp4' : 'audio/mpeg');
   const row = itemRow({ id, kind, title, mime, duration, blob: file, thumb, thumbKind, name: file.name });
   // A video also gets its audio version, taken out of the file without re-encoding (about a second).
-  if (kind === 'video') Object.assign(row, await audioOfVideo(id, file));
+  if (reel) row.isReel = true;
+  else if (kind === 'video') Object.assign(row, await audioOfVideo(id, file));
   await db.items.put(row);
   syncSoon();
   return id;
@@ -338,7 +361,7 @@ async function downloadItem(id, alt = false) {
 }
 
 async function copyLink(id) {
-  const link = `${location.origin}/p/${id}`;
+  const link = `${location.origin}/${(await db.items.get(id))?.isReel ? 'r' : 'p'}/${id}`;
   try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch { toast(link); }
 }
 
@@ -398,8 +421,10 @@ async function loadCounters() {
 
 // Love is no longer shown on posts (its data stays in the database).
 const STAT_DEFS = [[eyeIcon, 'n_views', 'Views'], [likeIcon, 'n_like', 'Like'], [commentIcon, 'n_comments', 'Comments']];
-function statsEl(c) {
-  const spans = STAT_DEFS.map(([icon, key, label]) => {
+// A reel shows its likes as Love, with a heart.
+function statsEl(c, reel = false) {
+  const defs = reel ? STAT_DEFS.map((d) => (d[1] === 'n_like' ? [loveIcon, 'n_like', 'Love'] : d)) : STAT_DEFS;
+  const spans = defs.map(([icon, key, label]) => {
     const n = h('b', {}, '–');
     const s = h('span', { title: label }, icon(15), n);
     s._n = n; s._key = key;
@@ -443,14 +468,14 @@ async function untaggedNote(box, all, nav) {
 
 export async function publishListView(nav) {
   const all = (await db.items.toArray()).filter((r) => r.kind !== 'live').sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-  const rows = all.filter((r) => (listFilter === 'published' ? r.status === 'published' : listFilter === 'drafts' ? r.status !== 'published' : listFilter === 'audio' ? r.kind === 'audio' : listFilter === 'video' ? r.kind === 'video' : true));
+  const rows = all.filter((r) => (listFilter === 'published' ? r.status === 'published' : listFilter === 'drafts' ? r.status !== 'published' : listFilter === 'audio' ? r.kind === 'audio' : listFilter === 'video' ? r.kind === 'video' && !r.isReel : listFilter === 'reels' ? !!r.isReel : true));
   const stats = new Map(); // item id -> its stat icons
   const lines = new Map(); // item id -> its status line
   const ends = new Map();  // item id -> the badge that shows the percentage while publishing
   const agos = [];         // status lines that count time ("1 min ago") and are redrawn now and then
   const act = async (fn) => { try { if (await fn()) nav.refresh(); } catch (e) { toast(e.message || String(e)); } };
 
-  const filters = h('div', { class: 'filters' }, [['all', 'All'], ['audio', 'Audio'], ['video', 'Video'], ['drafts', 'Drafts'], ['published', 'Published']].map(([k, l]) =>
+  const filters = h('div', { class: 'filters' }, [['all', 'All'], ['audio', 'Audio'], ['video', 'Video'], ['reels', 'Reels'], ['drafts', 'Drafts'], ['published', 'Published']].map(([k, l]) =>
     h('button', { class: 'fchip' + (listFilter === k ? ' on' : ''), type: 'button', onclick: () => { listFilter = k; nav.refresh(); } }, l)));
 
   const selBar = selectBar(picked, {
@@ -482,15 +507,16 @@ export async function publishListView(nav) {
     return h('div', { class: 'menuwrap' }, dots);
   };
 
+  const rowStatus = (r) => (r.isReel ? 'Reel \u00b7 ' : '') + statusText(r);
   const rowEl = (r) => {
     const thumb = r.thumbBlob ? withUrl(r.thumbBlob, h('img', { class: 'thumb', alt: '' }))
       : ytOnly(r) && r.publicThumbKey ? h('img', { class: 'thumb', alt: '', src: publicUrl(r.publicThumbKey) }) : h('div', { class: 'thumb ph' });
     const job = isBusy(r.id) ? jobFor(r.id) : null;
     const failed = !r.op && !job && (jobFor(r.id)?.state === 'error' || !!r.publishError);
     const line = h('div', { class: (failed || r.opError ? 'sub error' : 'sub') + (r.status === 'published' && !failed && !r.op ? ' ok' : '') },
-      r.op ? opText(r) : job ? job.label : failed ? 'Publishing failed. Open it to see why.' : statusText(r));
+      r.op ? opText(r) : job ? job.label : failed ? 'Publishing failed. Open it to see why.' : rowStatus(r));
     lines.set(r.id, line);
-    if (!job && !failed && !r.op) agos.push(() => { line.textContent = statusText(r); });
+    if (!job && !failed && !r.op) agos.push(() => { line.textContent = rowStatus(r); });
 
     let end;
     if (picked.on) end = null;                       // while selecting, a tap only ticks
@@ -515,7 +541,7 @@ export async function publishListView(nav) {
 
     const body = h('div', { class: 'grow' }, h('div', { class: 'title' }, r.title || 'Untitled'), line);
     if (r.status === 'published' && !job) {
-      const st = statsEl(counterCache.get(r.id));
+      const st = statsEl(counterCache.get(r.id), r.isReel);
       stats.set(r.id, st);
       body.append(st);
     }
@@ -542,13 +568,20 @@ export async function publishListView(nav) {
         h('div', { class: 'stack' },
           h('button', { class: 'btn primary', onclick: () => { m.close(); chooseFile('audio'); } }, 'Audio file'),
           h('button', { class: 'btn primary', onclick: () => { m.close(); chooseFile('video'); } }, 'Video file'),
+          h('button', { class: 'btn primary', onclick: () => { m.close(); chooseFile('reel'); } }, 'Reel (portrait video)'),
           h('button', { class: 'btn', onclick: () => m.close() }, 'Cancel')));
     },
   }, uploadIcon());
   const chooseFile = async (kind) => {
-    const file = await pickFile(kind === 'video' ? 'video/mp4' : 'audio/*');
+    const file = await pickFile(kind === 'audio' ? 'audio/*' : 'video/mp4');
     if (!file) return;
-    try { await createDraftFromFile(kind, file); toast('Saved as a draft. It uploads when you are online.'); listFilter = 'drafts'; nav.refresh(); }
+    try {
+      await createDraftFromFile(kind, file);
+      toast(kind === 'reel' && file.size > REEL_BIG_MB * MB
+        ? `Saved as a draft. It is ${fmtSize(file.size)}: viewers on mobile data will feel that. A 720 x 1280 export is much smaller.`
+        : 'Saved as a draft. It uploads when you are online.');
+      listFilter = 'drafts'; nav.refresh();
+    }
     catch (e) { toast(e.message || String(e)); }
   };
 
@@ -858,7 +891,7 @@ async function existingView(first, nav) {
     const hasVid = item.kind === 'video' || (item.kind === 'audio' && !!item.altKey);
     const video = !hasVid ? null : item.kind === 'video' ? await getPrimaryBlob() : await getAltBlob();
     if (hasVid && !video) toast('The video is not on this device yet, so frames cannot be picked. Connect to the internet, or upload an image.');
-    const r = await pickThumbnail({ video, youtubeId: item.youtubeId || null, current: item.thumbBlob || null });
+    const r = await pickThumbnail({ video, youtubeId: item.youtubeId || null, current: item.thumbBlob || null, portrait: !!item.isReel });
     if (!r) return;
     await db.items.update(id, { thumbKey: item.thumbKey || `thumbs/${id}.jpg`, thumbBlob: r.blob, thumbPending: 1, thumbKind: r.kind, updatedAt: now(), dirty: 1, ...(published() ? { needsRepublish: 1 } : {}) });
     item = await db.items.get(id);
@@ -927,7 +960,7 @@ async function existingView(first, nav) {
   }
 
   /* numbers (read only) and share */
-  const numbers = statsEl(counterCache.get(id));
+  const numbers = statsEl(counterCache.get(id), item.isReel);
   const statRow = h('div', { class: 'statrow' }, numbers, h('span', { class: 'grow' }),
     h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Copy link', onclick: () => copyLink(id) }, shareIcon(22)));
   const commentsBox = h('div', { class: 'panel', hidden: true });
@@ -1109,7 +1142,8 @@ async function existingView(first, nav) {
         p.el,
         h('div', { class: 'row screen-btns' }, dl, th));
     };
-    put(screensBox, screen('audio'), screen('video'));
+    screensBox.classList.toggle('reel', !!item.isReel);      // a reel has one tall video screen and no audio
+    put(screensBox, item.isReel ? null : screen('audio'), screen('video'));
     if (thumbUrl) players.forEach((x) => x.setThumb(thumbUrl));
   }
 
@@ -1159,7 +1193,7 @@ async function existingView(first, nav) {
     if (fromYt()) return null;
     const miss = missingForPublish(item);
     const tagN = tagsBox.savedCount?.();          // null while the tags are not known yet
-    const rows = [['audio', 'Audio version'], ['video', 'Video version'], ['thumbnail', 'Thumbnail']].map(([k, l]) => [l, !miss.includes(k)]);
+    const rows = [...(item.isReel ? [] : [['audio', 'Audio version']]), ['video', 'Video version'], ['thumbnail', 'Thumbnail']].map(([k, l]) => [l, !miss.includes(k)]);
     rows.push(['At least one tag', tagN == null ? null : tagN > 0]);
     if (rows.every(([, ok]) => ok !== false)) return null;
     return h('div', { class: 'ready' },

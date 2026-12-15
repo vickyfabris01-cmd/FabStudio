@@ -213,6 +213,7 @@ export async function mount(page) {
   try { item = id ? await data.getItem(id) : null; } catch (e) { if (page.alive()) root.replaceChildren(h('p', { class: 'empty' }, 'Could not load this poem. ' + data.friendly(e))); return; }
   if (!page.alive()) return;
   if (!item) { root.replaceChildren(h('p', { class: 'empty' }, 'This poem is not available.'), h('p', {}, h('a', { href: '/' }, 'Back to all poems'))); return; }
+  if (item.is_reel) { page.nav(`/r/${id}`, 'replace'); return; }   // a reel opened from history or likes plays in the reels player
   if (item.kind === 'live' && !item.public_media_key) { location.replace(`/live/?id=${id}`); return; }
   page.title(`${item.title} | Fabris Poet`);
 

@@ -9,8 +9,8 @@
 //  - The invitation hero is gone from here; it lives on the About page (/about/).
 import { h } from '../shared/dom.js';
 import { initAuth, isMember, getSession } from './auth-ui.js';
-import { listItems, friendly, nextLive, feedRanked, searchCatalog } from './data.js';
-import { card } from './cards.js';
+import { listItems, listReels, reelsRanked, friendly, nextLive, feedRanked, searchCatalog } from './data.js';
+import { card, reelCard } from './cards.js';
 
 // What the last visit to this page loaded, kept while the app stays open.
 const cache = { who: '', feed: null, sig: '', tags: null, live: null, filterKey: 'all' };
@@ -42,8 +42,20 @@ async function topTags(items) {
 }
 
 // The items in this viewer's order, and how far they got in each one they played.
+// The reels for the row above the poems, in this viewer's order (not yet watched first).
+async function fetchReels() {
+  const reels = await listReels();
+  if (!reels.length) return reels;
+  const ranked = await reelsRanked();
+  if (ranked && ranked.length) {
+    const pos = new Map(ranked.map((r, i) => [r.item_id, i]));
+    reels.sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e6) - (pos.has(b.id) ? pos.get(b.id) : 1e6));
+  }
+  return reels;
+}
+
 async function fetchFeed() {
-  const items = await listItems();
+  const [items, reels] = await Promise.all([listItems(), fetchReels()]);
   // The database's ranking for this viewer (or for a visitor). Items it does not rank (for example a link-only post) follow in date order.
   // Asked for as many as the list holds (120), so every card the viewer has played gets its bar.
   const ranked = await feedRanked(120);
@@ -55,9 +67,9 @@ async function fetchFeed() {
       if (r.viewed) progress.set(r.item_id, r.duration > 0 ? Math.min(100, Math.max(0, (r.last_position / r.duration) * 100)) : 0);
     }
   }
-  return { items, progress };
+  return { items, reels, progress };
 }
-const sigOf = (f) => f.items.map((i) => `${i.id}:${i.n_views ?? 0}:${i.n_like ?? 0}`).join('|') + '#' + [...f.progress].map(([k, v]) => `${k}:${Math.round(v)}`).join('|');
+const sigOf = (f) => [...f.items, ...f.reels].map((i) => `${i.id}:${i.n_views ?? 0}:${i.n_like ?? 0}`).join('|') + '#' + [...f.progress].map(([k, v]) => `${k}:${Math.round(v)}`).join('|');
 
 export async function mount(page) {
   const strip = h('a', { class: 'livestrip', hidden: true });
@@ -65,7 +77,8 @@ export async function mount(page) {
   chips.innerHTML = page.sk.chips();
   const grid = h('div', { class: 'pgrid sk-grid' });
   grid.innerHTML = page.sk.cards(8);
-  page.view.replaceChildren(strip, chips, grid);
+  const reelRow = h('section', { class: 'reelrow', 'aria-label': 'Reels', hidden: true });
+  page.view.replaceChildren(strip, chips, reelRow, grid);
 
   // ---- the live strip
   const paintLive = (l) => {
@@ -89,13 +102,18 @@ export async function mount(page) {
   };
   const draw = (animate) => {
     const shown = filter ? feed.items.filter(filter.test) : feed.items;
+    const reels = filter ? feed.reels.filter(filter.test) : feed.reels;
+    reelRow.hidden = !reels.length;
+    const left = reelRow.scrollLeft;
+    reelRow.replaceChildren(...reels.slice(0, 30).map(reelCard));
+    reelRow.scrollLeft = left;
     grid.classList.remove('sk-grid');
     grid.replaceChildren(...(shown.length ? shown.map((it, i) => card(it, i + 1, 'feed', null, feed.progress.get(it.id))) : [h('p', { class: 'empty' }, feed.items.length ? 'Nothing here yet.' : 'The first poem is on its way.')]));
     if (animate) page.reveal.add(grid.querySelectorAll('.pcard'));
   };
   const paintChips = () => {
     chips.classList.remove('sk-chips');
-    chips.hidden = !feed.items.length;
+    chips.hidden = !feed.items.length && !feed.reels.length;
     chips.replaceChildren(...chipList().map((c) => h('button', { class: 'fchip', type: 'button', 'data-chip': c.key, 'aria-pressed': String((filter ? filter.key : 'all') === c.key), onclick: () => {
       filter = c.test ? c : null;
       cache.filterKey = c.key;
@@ -103,7 +121,7 @@ export async function mount(page) {
       draw(true);
     } }, c.label)));
   };
-  const loadTags = () => topTags(feed.items).then((tags) => {
+  const loadTags = () => topTags([...feed.items, ...feed.reels]).then((tags) => {
     cache.tags = tags;
     if (!page.alive() || !tags.length) return;
     const before = filter;

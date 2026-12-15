@@ -17,6 +17,7 @@ const ICONS = {
   like: '<path d="M7 11v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3a4 4 0 0 0 4-4V5a2 2 0 0 1 4 0v5h3a2 2 0 0 1 2 2l-1 5a2 2 0 0 1-2 2h-7a3 3 0 0 1-3-3"/>',
   comment: '<path d="M3 20l1.3-3.9a9 8 0 1 1 3.4 2.9l-4.7 1"/>',
   play: '<path d="M8 5v14l11-7z"/>',
+  heart: '<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/>',
   yt: '<rect x="1" y="4.5" width="22" height="15" rx="4.5" fill="#ff0033" stroke="none"/><path d="M10 9l5 3l-5 3z" fill="#fff" stroke="none"/>',
 };
 
@@ -47,6 +48,18 @@ export function card(it, rank, surface = 'feed', why = null, progress = null) {
         h('div', { class: 'pc-title' }, title),
         why && why.length ? h('div', { class: 'pc-why' }, why.join(' \u00b7 ')) : null,
         h('div', { class: 'pc-stats' }, meta))));
+}
+
+// A reel in the home row: a tall 9:16 card. The Love count shows only when there is one.
+export function reelCard(it) {
+  const title = it.title || 'Untitled';
+  const thumb = it.public_thumb_key ? mediaUrl(it.public_thumb_key) : '';
+  const loves = Number(it.n_like ?? 0);
+  return h('a', { class: 'reelcard', href: `/r/${it.id}`, 'data-item': it.id, onclick: () => rememberTap('reels', it.id), 'aria-label': `Reel: ${title}` },
+    thumb ? h('img', { src: thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'ph' }),
+    h('span', { class: 'rc-cap' },
+      h('span', { class: 'rc-title' }, title),
+      loves > 0 ? h('span', { class: 'rc-love' }, ic(ICONS.heart, true), String(loves)) : null));
 }
 
 // The viewer's own score for each item (0 to 1): the ranking for a signed-in viewer, otherwise how liked and viewed it is.

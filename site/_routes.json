@@ -1,1 +1,1 @@
-{ "version": 1, "include": ["/p/*"], "exclude": [] }
+{ "version": 1, "include": ["/p/*", "/r/*"], "exclude": [] }

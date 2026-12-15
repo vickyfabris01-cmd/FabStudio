@@ -8,6 +8,7 @@ import { failureOf } from './transfers.js';
 import { publishItem, uploadEvents } from './api.js';
 import { itemTagIds, pushTags } from './tags.js';
 import { h, toast } from './ui.js';
+import { sb } from '../../shared/supabase.js';
 
 const ACTIVE = ['queued', 'running', 'waiting'];
 const jobs = new Map();   // item id -> { id, title, state, pct, label, error, promise }
@@ -36,7 +37,7 @@ export function missingForPublish(row) {
   const audio = row.kind === 'audio' || (row.kind === 'video' && !!row.altKey);
   const video = row.kind === 'video' || (row.kind === 'audio' && !!row.altKey);
   const out = [];
-  if (!audio) out.push('audio');
+  if (!audio && !row.isReel) out.push('audio');   // a reel is video only
   if (!video) out.push('video');
   if (!row.thumbKey) out.push('thumbnail');
   return out;
@@ -47,7 +48,9 @@ export function publishProblem(row) {
   const m = missingForPublish(row).map((k) => NAMES[k]);
   if (!m.length) return '';
   const list = m.length === 1 ? m[0] : `${m.slice(0, -1).join(', ')} and ${m[m.length - 1]}`;
-  return `Add ${list} first. Every item needs an audio, a video, a thumbnail and a tag before it is published or updated.`;
+  return row.isReel
+    ? `Add ${list} first. A reel needs a video, a thumbnail and a tag before it is published or updated.`
+    : `Add ${list} first. Every item needs an audio, a video, a thumbnail and a tag before it is published or updated.`;
 }
 
 /* ---------- the progress bar shown on every screen ---------- */
@@ -138,6 +141,13 @@ function publicFields(row) {
   return out;
 }
 
+async function markReel(id) {
+  const { error } = await sb.from('published_items').update({ is_reel: true }).eq('id', id);
+  if (!error) return;
+  if (/is_reel/.test(error.message || '')) throw permanent(new Error('Reels need the database update 022_reels.sql. Run it in Supabase, then publish again.'));
+  throw new Error(error.message);
+}
+
 // One try. Progress: 0-80 uploading the files, 85 copying to the public site, 95 finishing, 100 done.
 async function attempt(job) {
   const id = job.id;
@@ -192,6 +202,9 @@ async function attempt(job) {
     if (!tags.length) throw permanent(new Error('Add at least one tag first. Tags are on the item page.'));
     if (!(await pushTags(id))) throw new Error('The tags could not be saved yet.');
   }
+
+  // A reel must be marked as one online before it goes public, or it would show among the poems.
+  if (row.isReel) await markReel(id);
 
   check(job);
   change(job, { label: 'Publishing', pct: Math.max(job.pct, 85) });

@@ -6,6 +6,7 @@
 //
 // Routes (everything else, such as /live/, /auth/ and /studio/, is a separate page and opens with a normal load):
 //   /            home feed            /p/<id>      one poem (the old /poem/?id=<id> is redirected here)
+//   /r/<id>      reels, full screen, starting with this one
 //   /search/     search               /profile/    your profile
 //   /policies/   rights and policies  /about/      about
 //
@@ -22,6 +23,7 @@ const SITE = 'Fabris Poet';
 const ROUTES = {
   home:     { load: () => import('./home.js'),            cls: 'wrap wide',       title: SITE,                          header: { search: 1, account: 1 },                    footer: 1, sk: 'home' },
   poem:     { load: () => import('./poem.js'),            cls: 'wrap', id: 'poem', title: SITE,                         header: { search: 1, back: 1, account: 1, many: 1 }, sk: 'poem' },
+  reel:     { load: () => import('./reels.js'),           cls: 'reels',           title: SITE,                          header: {},                                         sk: 'reel' },
   search:   { load: () => import('./search-page.js'),     cls: 'wrap wide',       title: `Search | ${SITE}`,            header: { account: 1 },                              sk: 'search' },
   profile:  { load: () => import('./profile-page.js'),    cls: 'wrap profile pf', title: `Your profile | ${SITE}`,      header: { back: 1 },                                 sk: 'profile' },
   policies: { load: () => import('./policies-page.js'),   cls: 'wrap prose',      title: `Rights and policies | ${SITE}`, header: {},                                         footer: 1, sk: 'text' },
@@ -37,6 +39,8 @@ function parse(u) {
   const p = u.pathname.replace(/index\.html$/, '');
   const m = p.match(/^\/p\/([0-9a-f-]{36})\/?$/i);
   if (m) return { name: 'poem', id: m[1] };
+  const reel = p.match(/^\/r\/([0-9a-f-]{36})\/?$/i);
+  if (reel) return { name: 'reel', id: reel[1] };
   if (/^\/poem\/?$/.test(p)) { const id = u.searchParams.get('id'); return id ? { name: 'poem', id, legacy: true } : { name: 'notfound' }; }
   const name = PATHS[p.endsWith('/') ? p : p + '/'];
   return name ? { name } : null;
@@ -125,7 +129,7 @@ function leave(next) {
   if (inst.name === 'poem') {
     const now = window.fpNow && window.fpNow.id === inst.id ? window.fpNow : null;
     let m = null; try { m = now?.media?.() || null; } catch { /* none */ }
-    if (m && !m.paused && !m.ended && next.name !== 'poem' && !stash) { stashIt(inst, now); return; }
+    if (m && !m.paused && !m.ended && next.name !== 'poem' && next.name !== 'reel' && !stash) { stashIt(inst, now); return; }
     if (now) {                                    // the poem page is closing: save where they got to, and stop
       try { now.leave?.(); } catch { /* nothing to save */ }
       inst.view.querySelectorAll('audio,video').forEach((x) => { try { x.pause(); } catch { /* ignore */ } });
@@ -174,7 +178,7 @@ async function go(href, how = 'push') {
   if (!back) modP = route.load();                                          // starts downloading the page now
 
   await swap(() => {
-    if (stash && !back && r.name === 'poem') destroyStash();               // another poem opens: the one in the little window ends
+    if (stash && !back && (r.name === 'poem' || r.name === 'reel')) destroyStash();   // another poem or a reel opens: the one in the little window ends
     leave(r);
     if (how === 'push') history.pushState({ y: 0 }, '', path);
     else if (how === 'replace' || how === 'boot') history.replaceState({ ...(history.state || {}), y: 0 }, '', path);

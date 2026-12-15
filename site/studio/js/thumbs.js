@@ -25,13 +25,15 @@ export function drawCover(ctx, src, sw, sh, w, h, zoom = 1, ox = 0, oy = 0) {
   ctx.drawImage(src, x, y, dw, dh);
 }
 
-// Every thumbnail is a 16:9 card, so the home page grid and link previews all line up.
-export async function thumbFromBitmap(bmp, { zoom = 1, ox = 0, oy = 0 } = {}) {
+// Every thumbnail is a 16:9 card, so the home page grid and link previews all line up. A reel's is the other way up (9:16).
+const sizeOf = (portrait) => (portrait ? [H, W] : [W, H]);
+export async function thumbFromBitmap(bmp, { zoom = 1, ox = 0, oy = 0, portrait = false } = {}) {
+  const [tw, th] = sizeOf(portrait);
   const c = document.createElement('canvas');
-  c.width = W; c.height = H;
+  c.width = tw; c.height = th;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#14121a'; ctx.fillRect(0, 0, W, H);
-  drawCover(ctx, bmp, bmp.width, bmp.height, W, H, zoom, ox, oy);
+  ctx.fillStyle = '#14121a'; ctx.fillRect(0, 0, tw, th);
+  drawCover(ctx, bmp, bmp.width, bmp.height, tw, th, zoom, ox, oy);
   return toJpeg(c);
 }
 
@@ -41,7 +43,8 @@ export async function thumbFromImage(file) {
 }
 
 // A frame of a video as a 16:9 card. With no time given it takes a frame near the start; with one it goes exactly there.
-export function thumbFromVideo(blob, at) {
+export function thumbFromVideo(blob, at, { portrait = false } = {}) {
+  const [tw, th] = sizeOf(portrait);
   return new Promise((resolve, reject) => {
     const v = document.createElement('video');
     const url = URL.createObjectURL(blob);
@@ -54,10 +57,10 @@ export function thumbFromVideo(blob, at) {
     v.onseeked = async () => {
       try {
         const c = document.createElement('canvas');
-        c.width = W; c.height = H;
+        c.width = tw; c.height = th;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#14121a'; ctx.fillRect(0, 0, W, H);
-        drawCover(ctx, v, v.videoWidth || W, v.videoHeight || H, W, H);
+        ctx.fillStyle = '#14121a'; ctx.fillRect(0, 0, tw, th);
+        drawCover(ctx, v, v.videoWidth || tw, v.videoHeight || th, tw, th);
         URL.revokeObjectURL(url);
         resolve(await toJpeg(c));
       } catch { fail(); }
@@ -81,12 +84,12 @@ async function ytBitmap(url) {
     try { return await createImageBitmap(img); } catch { return null; }
   }
 }
-export async function thumbFromYouTube(videoId) {
+export async function thumbFromYouTube(videoId, { portrait = false } = {}) {
   for (const size of YT_SIZES) {
     const bmp = await ytBitmap(`https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/${size}.jpg`);
     if (!bmp) continue;
     if (bmp.width <= 120) { bmp.close?.(); continue; }    // YouTube's grey "no picture" stand-in
-    try { return await thumbFromBitmap(bmp); }
+    try { return await thumbFromBitmap(bmp, { portrait }); }
     catch { throw new Error('YouTube did not let the picture be copied. Save it from YouTube and upload it as an image.'); }
     finally { bmp.close?.(); }
   }
